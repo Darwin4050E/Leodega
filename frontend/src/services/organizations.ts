@@ -196,12 +196,25 @@ export function rejectInvitation(invitationId: number) {
   return api.post<InboxInvitation>(`/invitations/${invitationId}/reject`);
 }
 
+/**
+ * HUE-03: the organization admin removes a member. Admin-only on the server;
+ * the optional reason reaches the removed member in their notification.
+ */
+export function removeOrganizationMember(organizationId: number, userId: number, reason?: string) {
+  const trimmed = reason?.trim();
+  return api.delete<{ message: string }>(`/organizations/${organizationId}/members/${userId}`, {
+    data: trimmed ? { reason: trimmed } : {},
+  });
+}
+
 export const PANEL_HISTORY_KIND = {
   RESERVATION_CREATED: "reservation_created",
   RESERVATION_CANCELLED: "reservation_cancelled",
   WALLET_TOPUP: "wallet_topup",
   WALLET_REFUND: "wallet_refund",
   MEMBER_JOINED: "member_joined",
+  MEMBER_REMOVED: "member_removed",
+  REMOVED_MEMBER_JOINED: "removed_member_joined",
 } as const;
 
 export type PanelHistoryKind = (typeof PANEL_HISTORY_KIND)[keyof typeof PANEL_HISTORY_KIND];

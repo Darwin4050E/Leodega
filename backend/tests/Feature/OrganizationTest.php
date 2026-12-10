@@ -605,8 +605,14 @@ class OrganizationTest extends TestCase
             $isInvitationRevoke = $route->uri() === 'api/organizations/{organization}/invitations/{invitation}'
                 && array_values(array_diff($route->methods(), ['HEAD'])) === ['DELETE'];
 
+            // HUE-03: removing a member is the other DELETE allowed under
+            // api/organizations; it deletes a membership row and never
+            // touches the organization itself.
+            $isMemberRemoval = $route->uri() === 'api/organizations/{organization}/members/{user}'
+                && array_values(array_diff($route->methods(), ['HEAD'])) === ['DELETE'];
+
             $this->assertEmpty(
-                $isSpendingLimitPut || $isInvitationRevoke ? [] : array_intersect($route->methods(), ['PUT', 'PATCH', 'DELETE']),
+                $isSpendingLimitPut || $isInvitationRevoke || $isMemberRemoval ? [] : array_intersect($route->methods(), ['PUT', 'PATCH', 'DELETE']),
                 "Unexpected write verb on {$route->uri()}"
             );
             $this->assertStringNotContainsString('logo', $route->uri());
