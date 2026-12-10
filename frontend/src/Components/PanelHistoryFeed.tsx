@@ -1,4 +1,4 @@
-import { Calendar, Clock, DollarSign, User, X, type LucideIcon } from "lucide-react";
+import { Calendar, Clock, DollarSign, User, UserMinus, X, type LucideIcon } from "lucide-react";
 import { Fragment, useId } from "react";
 
 import { PANEL_STATUS, type PanelStatus } from "../hooks/useOrganizationPanel";
@@ -39,6 +39,8 @@ const KIND_STYLE: Record<PanelHistoryKind, KindStyle> = {
   [PANEL_HISTORY_KIND.WALLET_TOPUP]: { icon: DollarSign, tone: TONE.ok },
   [PANEL_HISTORY_KIND.WALLET_REFUND]: { icon: DollarSign, tone: TONE.ok },
   [PANEL_HISTORY_KIND.MEMBER_JOINED]: { icon: User, tone: TONE.ok },
+  [PANEL_HISTORY_KIND.REMOVED_MEMBER_JOINED]: { icon: User, tone: TONE.ok },
+  [PANEL_HISTORY_KIND.MEMBER_REMOVED]: { icon: UserMinus, tone: TONE.error },
 };
 
 const UNKNOWN_KIND_STYLE: KindStyle = { icon: Clock, tone: TONE.neutral };

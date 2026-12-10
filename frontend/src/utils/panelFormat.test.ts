@@ -97,6 +97,26 @@ describe('composeHistorySentence', () => {
     expect(sentence).toBe('Ana Pérez se unió a la organización');
   });
 
+  it('HUE-03: a removal names the admin and the removed member', () => {
+    const segments = composeHistorySentence(
+      entry({ kind: PANEL_HISTORY_KIND.MEMBER_REMOVED, actor_name: 'Ana Pérez', target_label: 'Luis Mora' }),
+    );
+
+    expect(text(segments)).toBe('Ana Pérez removió a Luis Mora de la organización');
+    expect(segments.filter((segment) => segment.strong).map((segment) => segment.text)).toEqual([
+      'Ana Pérez',
+      'Luis Mora',
+    ]);
+  });
+
+  it('HUE-03: the join of a removed member reads like any other join', () => {
+    const sentence = text(
+      composeHistorySentence(entry({ kind: PANEL_HISTORY_KIND.REMOVED_MEMBER_JOINED, target_label: null })),
+    );
+
+    expect(sentence).toBe('Ana Pérez se unió a la organización');
+  });
+
   it('WS51: a missing actor or warehouse uses the approved fallbacks', () => {
     expect(text(composeHistorySentence(entry({ actor_name: null, target_label: null })))).toBe(
       'Un usuario que ya no está reservó una bodega que ya no está disponible',
