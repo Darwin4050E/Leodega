@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\StoreConversationRequest;
 use App\Models\Conversation;
 use App\Models\Message;
+use App\Services\ReservationChatService;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -19,14 +20,27 @@ class ConversationController extends Controller
     // cliente espera respuesta del gestor, 'answered' si no) y `pending_since`
     // (el primer mensaje del cliente que sigue sin respuesta), para que el
     // gestor priorice las más antiguas. En un chat general ambos son null.
-    public function index(Request $request)
+    //
+    // HUC-06 / HUG-03: un chat de reserva trae `reservation_chat` (bodega,
+    // fechas, si se puede escribir y el aviso de solo lectura para quien
+    // mira). Un chat de reserva al que el usuario ya no tiene acceso (miembro
+    // eliminado de la organización) no aparece.
+    public function index(Request $request, ReservationChatService $chats)
     {
+        $user = $request->user();
+
         $conversations = Conversation::whereHas('users', function ($q) {
             $q->where('user_id', auth()->id());
         })
-            ->when($request->query('type') === 'inquiry', fn ($q) => $q->whereNotNull('store_room_id'))
+            ->when($request->query('type') === 'inquiry', fn ($q) => $q->whereNotNull('store_room_id')->whereNull('reservation_id'))
             ->addSelect(['pending_since' => $this->pendingSinceSubquery()])
-            ->with(['users:id,name,lastname', 'lastMessage', 'storeRoom:id,title'])
+            ->with([
+                'users:id,name,lastname',
+                'lastMessage',
+                'storeRoom:id,title',
+                'reservation:id,store_room_id,tenant_id,organization_id,start_date,end_date,status',
+                'reservation.storeRooms' => fn ($q) => $q->withTrashed()->select('id', 'title'),
+            ])
             ->withCount([
                 'messages as unread_count' => function ($q) {
                     $q->where('is_read', false)
@@ -41,13 +55,33 @@ class ConversationController extends Controller
             )
             ->get();
 
-        return $conversations->each(function (Conversation $conversation) {
-            $conversation->setAttribute('inquiry_status', match (true) {
-                $conversation->store_room_id === null => null,
-                $conversation->getAttribute('pending_since') !== null => 'pending',
-                default => 'answered',
-            });
-        });
+        return $conversations
+            ->filter(fn (Conversation $conversation) => $conversation->reservation_id === null
+                || ($conversation->reservation !== null && $chats->canAccess($user, $conversation->reservation)))
+            ->each(function (Conversation $conversation) use ($user, $chats) {
+                $conversation->setAttribute('inquiry_status', match (true) {
+                    $conversation->store_room_id === null, $conversation->reservation_id !== null => null,
+                    $conversation->getAttribute('pending_since') !== null => 'pending',
+                    default => 'answered',
+                });
+                // An inquiry that became a reservation chat is no longer an inquiry.
+                if ($conversation->reservation_id !== null) {
+                    $conversation->setAttribute('pending_since', null);
+                }
+
+                $reservation = $conversation->reservation;
+                $conversation->setAttribute('reservation_chat', $reservation === null ? null : [
+                    'reservation_id' => $reservation->id,
+                    'store_room_title' => $reservation->storeRooms?->title,
+                    'start_date' => $reservation->start_date,
+                    'end_date' => $reservation->end_date,
+                    'chat_open' => $chats->isOpen($reservation),
+                    'closed_message' => $chats->closedMessageFor($user, $reservation),
+                ]);
+                // The raw relation is summarized above; it is not sent as is.
+                $conversation->unsetRelation('reservation');
+            })
+            ->values();
     }
 
     /**
@@ -84,7 +118,7 @@ class ConversationController extends Controller
 
         // Buscar si ya existe conversación general entre ambos. HUC-04: los
         // hilos de consulta (store_room_id) son por bodega y no se reutilizan aquí.
-        $conversation = Conversation::whereNull('store_room_id')->whereHas('users', function ($q) use ($authId) {
+        $conversation = Conversation::whereNull('store_room_id')->whereNull('reservation_id')->whereHas('users', function ($q) use ($authId) {
             $q->where('user_id', $authId);
         })
             ->whereHas('users', function ($q) use ($request) {

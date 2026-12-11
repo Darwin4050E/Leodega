@@ -4,6 +4,7 @@ namespace App\Policies;
 
 use App\Models\Conversation;
 use App\Models\User;
+use App\Services\ReservationChatService;
 
 class ConversationPolicy
 {
@@ -15,6 +16,19 @@ class ConversationPolicy
      */
     public function view(User $user, Conversation $conversation): bool
     {
-        return $conversation->users()->where('user_id', $user->id)->exists();
+        if (! $conversation->users()->where('user_id', $user->id)->exists()) {
+            return false;
+        }
+
+        // HUC-06 / HUG-03: on a reservation chat being a participant is not
+        // enough; access is re-checked live, so a member removed from the
+        // organization can no longer read or write in its reservation chats.
+        if ($conversation->reservation_id !== null) {
+            $reservation = $conversation->reservation;
+
+            return $reservation !== null && app(ReservationChatService::class)->canAccess($user, $reservation);
+        }
+
+        return true;
     }
 }

@@ -350,3 +350,137 @@ describe('Mensajes, the manager side of inquiries (HUG-01)', () => {
     expect(await screen.findByText('Aún no recibes consultas sobre tus bodegas.')).toBeInTheDocument();
   });
 });
+
+describe('Mensajes, the chat of a reservation (HUC-06 / HUG-03)', () => {
+  const client = { id: 1, name: 'Ana', lastname: 'Torres', role: 'tenant' };
+  const manager = { id: 9, name: 'Marta', lastname: 'Gestora' };
+  const reservationChat = (overrides = {}) => ({
+    id: 31,
+    users: [client, manager],
+    unread_count: 0,
+    store_room: null,
+    inquiry_status: null,
+    pending_since: null,
+    reservation_chat: {
+      reservation_id: 5,
+      store_room_title: 'Bodega Norte',
+      start_date: '2026-12-01',
+      end_date: '2026-12-31',
+      chat_open: true,
+      closed_message: null,
+      ...overrides,
+    },
+  });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockGetMe.mockResolvedValue({ data: { user: client } });
+    mockGetMessages.mockResolvedValue({
+      data: { data: [{ id: 1, body: 'Puedes pasar desde las 8:00.', sender_id: 9, created_at: '2026-12-10T13:00:00Z', sender: manager }] },
+    });
+    mockMarkConversationRead.mockResolvedValue({});
+  });
+
+  it('S1: labels the thread with its reservation and lets the client write', async () => {
+    mockGetConversations.mockResolvedValue({ data: [reservationChat()] });
+    renderWithRoute('/arrendatario/mensajes?conversationId=31');
+
+    await waitFor(() => expect(mockGetMessages).toHaveBeenCalledWith(31));
+    // S3: opening the thread marks the manager's message as read.
+    expect(mockMarkConversationRead).toHaveBeenCalledWith(31);
+    expect((await screen.findAllByText('Reserva: Bodega Norte')).length).toBeGreaterThan(0);
+    expect(await screen.findByText('Puedes pasar desde las 8:00.')).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Mensaje' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Enviar mensaje' })).toBeEnabled();
+  });
+
+  it('S2: outside the active period the history stays and the field is disabled with the ERS text', async () => {
+    mockGetConversations.mockResolvedValue({
+      data: [reservationChat({ chat_open: false, closed_message: 'El chat solo está disponible durante el período activo de la reserva' })],
+    });
+    renderWithRoute('/arrendatario/mensajes?conversationId=31');
+
+    expect(await screen.findByText('Puedes pasar desde las 8:00.')).toBeInTheDocument();
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'El chat solo está disponible durante el período activo de la reserva'
+    );
+    expect(screen.getByRole('textbox', { name: 'Mensaje' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Enviar mensaje' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Adjuntar archivo' })).toBeDisabled();
+  });
+
+  it('turns read-only when the server refuses a message because the period just ended', async () => {
+    const { sendMessage } = await import('../services/conversations');
+    vi.mocked(sendMessage).mockRejectedValue({
+      response: { status: 422, data: { message: 'El chat solo está disponible durante el período activo de la reserva' } },
+    });
+    mockGetConversations.mockResolvedValue({ data: [reservationChat()] });
+    renderWithRoute('/arrendatario/mensajes?conversationId=31');
+    await waitFor(() => expect(mockGetMessages).toHaveBeenCalledWith(31));
+
+    mockGetConversations.mockResolvedValue({
+      data: [reservationChat({ chat_open: false, closed_message: 'El chat solo está disponible durante el período activo de la reserva' })],
+    });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Mensaje' }), { target: { value: 'Hola' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar mensaje' }));
+
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Mensaje' })).toBeDisabled());
+    expect(screen.getByRole('status')).toHaveTextContent('El chat solo está disponible');
+  });
+
+  it('shows a send error on a general chat without disabling it', async () => {
+    const { sendMessage } = await import('../services/conversations');
+    vi.mocked(sendMessage).mockRejectedValue({ response: { status: 500, data: {} } });
+    mockGetConversations.mockResolvedValue({
+      data: [{ id: 40, users: [client, manager], unread_count: 0, store_room: null, reservation_chat: null }],
+    });
+    renderWithRoute('/arrendatario/mensajes?conversationId=40');
+    await waitFor(() => expect(mockGetMessages).toHaveBeenCalledWith(40));
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'Mensaje' }), { target: { value: 'Hola' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar mensaje' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos enviar tu mensaje. Inténtalo de nuevo.');
+    expect(screen.getByRole('textbox', { name: 'Mensaje' })).toBeEnabled();
+  });
+});
+
+describe('Mensajes, an inquiry that became the reservation chat', () => {
+  const manager = { id: 1, name: 'Marta', lastname: 'Gestora', role: 'landlord' };
+  const booked = {
+    id: 50,
+    users: [manager, { id: 70, name: 'Ana', lastname: 'Torres' }],
+    unread_count: 0,
+    store_room: { id: 7, title: 'Bodega Norte' },
+    inquiry_status: null,
+    pending_since: null,
+    reservation_chat: {
+      reservation_id: 5,
+      store_room_title: 'Bodega Norte',
+      start_date: '2026-12-01',
+      end_date: '2026-12-31',
+      chat_open: true,
+      closed_message: null,
+    },
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockGetMe.mockResolvedValue({ data: { user: manager } });
+    mockGetConversations.mockResolvedValue({ data: [booked] });
+    mockGetMessages.mockResolvedValue({ data: { data: [] } });
+    mockMarkConversationRead.mockResolvedValue({});
+  });
+
+  it('is labeled as the reservation, without an inquiry badge, and leaves "Consultas"', async () => {
+    renderWithRoute('/arrendador/mensajes');
+
+    expect(await screen.findByText('Reserva: Bodega Norte')).toBeInTheDocument();
+    expect(screen.queryByText('Consulta: Bodega Norte')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Pendiente|Respondida/)).not.toBeInTheDocument();
+
+    screen.getByRole('button', { name: /^Consultas/ }).click();
+
+    expect(await screen.findByText('Aún no recibes consultas sobre tus bodegas.')).toBeInTheDocument();
+  });
+});

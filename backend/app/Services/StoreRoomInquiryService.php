@@ -25,6 +25,10 @@ class StoreRoomInquiryService
 
     private const NOTIFICATION_PREVIEW_LENGTH = 80;
 
+    public function __construct(
+        private ReservationChatService $reservationChats = new ReservationChatService,
+    ) {}
+
     /**
      * @return array{conversation: Conversation, message: Message}
      *
@@ -77,10 +81,16 @@ class StoreRoomInquiryService
      */
     public function threadFor(User $client, int $storeRoomId): ?Conversation
     {
+        // HUC-06: an inquiry may have become the chat of a reservation of this
+        // warehouse. It stays the thread while that chat can be written in; once
+        // it is read-only (the rental ended), a new question opens a new inquiry.
         return Conversation::where('store_room_id', $storeRoomId)
             ->whereHas('users', fn ($q) => $q->where('user_id', $client->id))
+            ->with('reservation')
             ->orderBy('id')
-            ->first();
+            ->get()
+            ->first(fn (Conversation $thread) => $thread->reservation === null
+                || $this->reservationChats->isOpen($thread->reservation));
     }
 
     private function openThread(User $client, int $storeRoomId, int $managerId): Conversation

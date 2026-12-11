@@ -12,6 +12,8 @@ import ReservationCard from "./ReservationCard";
 import CancelarReservaTenantModal from "./CancelarReservaTenantModal";
 import ComprobanteReservaModal from "./ComprobanteReservaModal";
 import DejarResenaModal from "./DejarResenaModal";
+import { openReservationChat } from "../../services/reservationChat";
+import { RESERVATION_CHAT_COPY, reservationChatPath } from "../../utils/reservationChat";
 
 const TOAST_DURATION_MS = 5000;
 
@@ -138,6 +140,21 @@ const MisReservas = () => {
   // /reportIncident/:id takes the storeroom id, same as the detail page's "Reportar".
   const handleReport = (r: TenantReservation) => navigate(`/reportIncident/${r.store_room_id}`);
 
+  // HUC-06: opens (or creates) the reservation thread, then shows it.
+  const [openingChatId, setOpeningChatId] = useState<number | null>(null);
+  const handleChat = async (r: TenantReservation) => {
+    if (openingChatId !== null) return;
+    setOpeningChatId(r.id);
+    try {
+      const { data } = await openReservationChat(r.id);
+      navigate(reservationChatPath("tenant", data.conversation_id));
+    } catch (error: unknown) {
+      setToast(asApiError(error).response?.data?.message ?? RESERVATION_CHAT_COPY.openError);
+    } finally {
+      setOpeningChatId(null);
+    }
+  };
+
   return (
     <>
       <HeaderTendant />
@@ -211,6 +228,8 @@ const MisReservas = () => {
                 onReceiptClick={setReceiptReservation}
                 onReviewClick={setReviewingReservation}
                 onReportClick={handleReport}
+                onChatClick={handleChat}
+                chatOpening={openingChatId === r.id}
               />
             ))}
           </div>

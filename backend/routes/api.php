@@ -18,6 +18,7 @@ use App\Http\Controllers\PaymentsController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\RatingsController;
 use App\Http\Controllers\ReportsController;
+use App\Http\Controllers\ReservationChatController;
 use App\Http\Controllers\ReservationsController;
 use App\Http\Controllers\SecurityController;
 use App\Http\Controllers\SessionController;
@@ -202,6 +203,14 @@ Route::middleware(['auth.api:sanctum', 'role:tenant'])
         Route::post('/store-rooms/{id}/inquiries', [StoreRoomInquiryController::class, 'store'])
             ->middleware('throttle:30,1');
         Route::get('/store-rooms/{id}/inquiry', [StoreRoomInquiryController::class, 'show']);
+    });
+
+// HUC-06 / HUG-03: the chat of a reservation, for the client side and the
+// manager. Who may enter is decided per reservation by ReservationChatService.
+Route::middleware(['auth.api:sanctum', 'role:tenant,landlord'])
+    ->where(['id' => '[1-9][0-9]{0,17}'])
+    ->group(function () {
+        Route::post('/reservations/{id}/chat', [ReservationChatController::class, 'open']);
     });
 
 Route::middleware('auth.api:sanctum')->group(function () {

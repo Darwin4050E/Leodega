@@ -9,6 +9,11 @@ vi.mock('../../services/reservations', () => ({
   getTenantReservations: mockGetTenantReservations,
 }));
 
+const mockOpenReservationChat = vi.hoisted(() => vi.fn());
+vi.mock('../../services/reservationChat', () => ({
+  openReservationChat: mockOpenReservationChat,
+}));
+
 const PERSONAL_CONTEXT = { context: { kind: 'personal' } };
 
 vi.mock('react-router-dom', () => ({
@@ -411,5 +416,35 @@ describe('MisReservas refetch on active context change (OR-W4/OR-WS9/OR-WS10)', 
 
     expect(screen.queryByTestId('review-modal')).not.toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('¡Gracias por tu reseña!');
+  });
+});
+
+describe('MisReservas chat with the manager (HUC-06)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockUseActiveContext.mockReturnValue(PERSONAL_CONTEXT);
+    mockGetTenantReservations.mockResolvedValue({ data: [reservation()] });
+  });
+
+  it('opens the reservation thread and shows it in the tenant inbox', async () => {
+    mockOpenReservationChat.mockResolvedValue({ data: { conversation_id: 55, chat_open: true, closed_message: null } });
+    render(<MisReservas />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Chat con el gestor' }));
+
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/arrendatario/mensajes?conversationId=55'));
+    expect(mockOpenReservationChat).toHaveBeenCalledWith(1);
+  });
+
+  it('shows the server message when the chat cannot be opened', async () => {
+    mockOpenReservationChat.mockRejectedValue({
+      response: { status: 403, data: { message: 'No tienes acceso al chat de esta reserva' } },
+    });
+    render(<MisReservas />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Chat con el gestor' }));
+
+    expect(await screen.findByRole('status')).toHaveTextContent('No tienes acceso al chat de esta reserva');
+    expect(mockNavigate).not.toHaveBeenCalled();
   });
 });

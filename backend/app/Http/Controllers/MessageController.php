@@ -7,6 +7,7 @@ use App\Http\Requests\StoreMessageRequest;
 use App\Models\Conversation;
 use App\Models\Message;
 use App\Services\NotificationService;
+use App\Services\ReservationChatService;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 
@@ -25,9 +26,18 @@ class MessageController extends Controller
     }
 
     // Enviar mensaje
-    public function store(StoreMessageRequest $request, Conversation $conversation)
+    public function store(StoreMessageRequest $request, Conversation $conversation, ReservationChatService $chats)
     {
         Gate::authorize('view', $conversation);
+
+        // HUC-06 S2 / HUG-03 S3: outside the active period the reservation
+        // chat is read-only, also for a request that skips the disabled field.
+        $reservation = $conversation->reservation;
+        if ($reservation !== null && ! $chats->isOpen($reservation)) {
+            return response()->json([
+                'message' => $chats->closedMessageFor($request->user(), $reservation),
+            ], 422);
+        }
 
         $file = $request->file('file');
 
@@ -41,24 +51,36 @@ class MessageController extends Controller
         ]);
 
         $preview = $message->body !== null ? Str::limit($message->body, 50) : 'Te envió un archivo';
+        $title = 'Nuevo mensaje';
+        $recipientIds = $conversation->users->where('id', '!=', auth()->id())->pluck('id')->all();
 
-        $conversation->users
-            ->where('id', '!=', auth()->id())
-            ->each(function ($user) use ($conversation, $message, $preview) {
-                NotificationService::send(
-                    auth()->id(),          // quien envía
-                    $user->id,             // quien recibe
-                    NotificationType::MESSAGE,
-                    'Nuevo mensaje',
-                    $preview,
-                    [
-                        'conversation_id' => $conversation->id,
-                        'message_id' => $message->id,
-                        // HUC-04: lets the receiver see which warehouse an inquiry is about.
-                        'store_room_id' => $conversation->store_room_id,
-                    ]
-                );
-            });
+        // HUG-03 S2: a reservation message names who wrote and which booking;
+        // a removed organization member in the thread is not notified.
+        if ($reservation !== null) {
+            $reservation->loadMissing('storeRooms');
+            $sender = $request->user();
+            $title = 'Nuevo mensaje sobre la reserva de '.($reservation->storeRooms->title ?? 'tu bodega');
+            $preview = trim("{$sender->name} {$sender->lastname}").': '.$preview;
+            $recipientIds = $chats->recipients($conversation, $reservation, (int) auth()->id());
+        }
+
+        foreach ($recipientIds as $recipientId) {
+            NotificationService::send(
+                auth()->id(),          // quien envía
+                $recipientId,          // quien recibe
+                NotificationType::MESSAGE,
+                $title,
+                $preview,
+                [
+                    'conversation_id' => $conversation->id,
+                    'message_id' => $message->id,
+                    // HUC-04: lets the receiver see which warehouse an inquiry is about.
+                    'store_room_id' => $conversation->store_room_id,
+                    // HUC-06 / HUG-03: the reservation a chat message belongs to.
+                    'reservation_id' => $conversation->reservation_id,
+                ]
+            );
+        }
 
         return $message;
 
