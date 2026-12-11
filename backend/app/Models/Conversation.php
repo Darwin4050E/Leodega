@@ -13,8 +13,19 @@ class Conversation extends Model
 {
     use HasFactory;
 
-    // HUC-04: set only by StoreRoomInquiryService, never from request data.
-    protected $fillable = ['store_room_id'];
+    // HUC-04 / HUC-06: set only by StoreRoomInquiryService and
+    // ReservationChatService, never from request data.
+    protected $fillable = ['store_room_id', 'reservation_id'];
+
+    /**
+     * HUC-06 / HUG-03: the reservation this chat belongs to; null otherwise.
+     *
+     * @return BelongsTo<Reservations, $this>
+     */
+    public function reservation(): BelongsTo
+    {
+        return $this->belongsTo(Reservations::class, 'reservation_id');
+    }
 
     /**
      * HUC-04: the warehouse a pre-booking inquiry is about; null on a general chat.

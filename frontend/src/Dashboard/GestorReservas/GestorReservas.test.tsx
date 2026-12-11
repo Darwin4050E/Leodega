@@ -5,6 +5,11 @@ const mockGetLandlordReservations = vi.hoisted(() => vi.fn());
 const mockCancelReservation = vi.hoisted(() => vi.fn());
 const mockGetCancellationRate = vi.hoisted(() => vi.fn());
 const mockNavigate = vi.hoisted(() => vi.fn());
+const mockOpenReservationChat = vi.hoisted(() => vi.fn());
+
+vi.mock('../../services/reservationChat', () => ({
+  openReservationChat: mockOpenReservationChat,
+}));
 
 vi.mock('../../services/reservations', () => ({
   getLandlordReservations: mockGetLandlordReservations,
@@ -170,29 +175,41 @@ describe('GestorReservas', () => {
     expect(screen.queryByText('Reserva #1')).not.toBeInTheDocument();
   });
 
-  it('"Mensaje al cliente" navigates to the tenant conversation when tenants.user.id is present', async () => {
+  // HUG-03 S1: the manager opens the chat of THIS reservation.
+  it('"Chat de la reserva" opens the reservation thread in the inbox', async () => {
+    mockOpenReservationChat.mockResolvedValue({ data: { conversation_id: 77, chat_open: true, closed_message: null } });
     render(<GestorReservas />);
     await waitFor(() => screen.getAllByText('Bodega Norte'));
 
     fireEvent.click(screen.getByText('Ana Torres'));
-    const button = screen.getByText('Mensaje al cliente');
-    expect(button).not.toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Chat de la reserva' }));
 
-    fireEvent.click(button);
-
-    expect(mockNavigate).toHaveBeenCalledWith('/arrendador/mensajes?userId=501');
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/arrendador/mensajes?conversationId=77'));
+    expect(mockOpenReservationChat).toHaveBeenCalledWith(1);
   });
 
-  it('"Mensaje al cliente" is disabled and does not navigate when tenants.user.id is absent', async () => {
+  it('"Chat de la reserva" also works for a reservation without a loaded tenant user', async () => {
+    mockOpenReservationChat.mockResolvedValue({ data: { conversation_id: 78, chat_open: false, closed_message: 'x' } });
     render(<GestorReservas />);
     await waitFor(() => screen.getAllByText('Bodega Norte'));
 
     fireEvent.click(screen.getByText('Luis Perez'));
-    const button = screen.getByText('Mensaje al cliente');
-    expect(button).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Chat de la reserva' }));
 
-    fireEvent.click(button);
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/arrendador/mensajes?conversationId=78'));
+  });
 
+  it('shows the server message when the chat cannot be opened', async () => {
+    mockOpenReservationChat.mockRejectedValue({
+      response: { status: 403, data: { message: 'No tienes acceso al chat de esta reserva' } },
+    });
+    render(<GestorReservas />);
+    await waitFor(() => screen.getAllByText('Bodega Norte'));
+
+    fireEvent.click(screen.getByText('Ana Torres'));
+    fireEvent.click(screen.getByRole('button', { name: 'Chat de la reserva' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('No tienes acceso al chat de esta reserva');
     expect(mockNavigate).not.toHaveBeenCalled();
   });
 

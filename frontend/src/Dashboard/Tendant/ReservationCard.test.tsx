@@ -489,3 +489,29 @@ describe('ReservationCard', () => {
     });
   });
 });
+
+describe('ReservationCard chat (HUC-06)', () => {
+  it('shows "Chat con el gestor" when a chat handler is given, on any reservation', () => {
+    const onChatClick = vi.fn();
+    const r = reservation({ status: 'canceled', can_be_cancelled: false });
+    render(<ReservationCard reservation={r} onCancelClick={vi.fn()} onReceiptClick={vi.fn()} onChatClick={onChatClick} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Chat con el gestor' }));
+
+    expect(onChatClick).toHaveBeenCalledWith(r);
+  });
+
+  it('hides the chat button without a handler', () => {
+    render(<ReservationCard reservation={reservation()} onCancelClick={vi.fn()} onReceiptClick={vi.fn()} />);
+
+    expect(screen.queryByRole('button', { name: 'Chat con el gestor' })).not.toBeInTheDocument();
+  });
+
+  it('shows the opening state and blocks a second click', () => {
+    render(
+      <ReservationCard reservation={reservation()} onCancelClick={vi.fn()} onReceiptClick={vi.fn()} onChatClick={vi.fn()} chatOpening />
+    );
+
+    expect(screen.getByRole('button', { name: 'Abriendo chat…' })).toBeDisabled();
+  });
+});

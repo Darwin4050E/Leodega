@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { INQUIRY_COPY } from "../utils/inquiryCopy";
 import { countPending, sortForManager, waitingLabel, type InquiryStatusFields } from "../utils/inquiryStatus";
+import { RESERVATION_CHAT_COPY } from "../utils/reservationChat";
+import { asApiError } from "../api/errors";
 import {
     getMe,
     getConversations,
@@ -44,6 +46,16 @@ interface Conversation extends InquiryStatusFields {
     unread_count: number;
     /** HUC-04: the warehouse a pre-booking inquiry is about; null on a general chat. */
     store_room?: { id: number; title: string | null } | null;
+    /** HUC-06 / HUG-03: the reservation a chat belongs to; null otherwise. */
+    reservation_chat?: {
+        reservation_id: number;
+        store_room_title: string | null;
+        start_date: string;
+        end_date: string;
+        chat_open: boolean;
+        /** Read-only notice for the signed-in user, null while the chat is open. */
+        closed_message: string | null;
+    } | null;
 }
 
 interface MensajesProps {
@@ -54,8 +66,22 @@ interface MensajesProps {
     inquiriesOnly?: boolean;
 }
 
-const inquiryLabel = (conv: Conversation): string | null =>
-    conv.store_room ? INQUIRY_COPY.inquiryAbout(conv.store_room.title ?? `Bodega #${conv.store_room.id}`) : null;
+// An open pre-booking inquiry; once booked it became the reservation chat.
+const isInquiry = (conv: Conversation): boolean => Boolean(conv.store_room) && !conv.reservation_chat;
+
+// The warehouse line under the name: a reservation chat (HUC-06, also an
+// inquiry that was booked) or an inquiry (HUC-04).
+const inquiryLabel = (conv: Conversation): string | null => {
+    if (conv.reservation_chat) {
+        return RESERVATION_CHAT_COPY.about(
+            conv.reservation_chat.store_room_title ?? `#${conv.reservation_chat.reservation_id}`
+        );
+    }
+    if (conv.store_room) {
+        return INQUIRY_COPY.inquiryAbout(conv.store_room.title ?? `Bodega #${conv.store_room.id}`);
+    }
+    return null;
+};
 
 const Mensajes = ({ tenantLayout = false, inquiriesOnly = false }: MensajesProps) => {
     const navigate = useNavigate();
@@ -71,6 +97,8 @@ const Mensajes = ({ tenantLayout = false, inquiriesOnly = false }: MensajesProps
     const [users, setUsers] = useState<User[]>([]);
     const [showNewChat, setShowNewChat] = useState(false);
     const [search, setSearch] = useState("");
+    // HUC-06: why the last message was refused (e.g. the chat closed meanwhile).
+    const [sendError, setSendError] = useState("");
 
     const [file, setFile] = useState<File | null>(null);
     const [preview, setPreview] = useState<string | null>(null);
@@ -127,12 +155,14 @@ const Mensajes = ({ tenantLayout = false, inquiriesOnly = false }: MensajesProps
 
     const openConversation = async (conv: Conversation) => {
         setActiveConversation(conv);
+        setSendError("");
         await loadMessages(conv.id);
         await markConversationRead(conv.id);
         loadConversations();
     };
 
     const sendMessage = async () => {
+        if (chatReadOnly) return;
         if (!activeConversation) return;
         if (!messageText.trim() && !file) return;
 
@@ -140,7 +170,18 @@ const Mensajes = ({ tenantLayout = false, inquiriesOnly = false }: MensajesProps
         formData.append("body", messageText);
         if (file) formData.append("file", file);
 
-        await sendMessageRequest(activeConversation.id, formData);
+        setSendError("");
+        try {
+            await sendMessageRequest(activeConversation.id, formData);
+        } catch (error: unknown) {
+            // HUC-06 S2: the period may have ended while the chat was open;
+            // the server says so and the refreshed list turns it read-only.
+            setSendError(asApiError(error).response?.data?.message ?? RESERVATION_CHAT_COPY.sendError);
+            const list = await loadConversations();
+            const fresh = list.find(conv => conv.id === activeConversation.id);
+            if (fresh) setActiveConversation(fresh);
+            return;
+        }
 
         setMessageText("");
         removeFile();
@@ -203,7 +244,7 @@ const Mensajes = ({ tenantLayout = false, inquiriesOnly = false }: MensajesProps
     const inquiriesTitle = isManager ? INQUIRY_COPY.managerInquiries : INQUIRY_COPY.myInquiries;
 
     const matchingConversations = conversations.filter(conv => {
-        if (onlyInquiries && !conv.store_room) return false;
+        if (onlyInquiries && !isInquiry(conv)) return false;
         const otherUser = (conv.users ?? []).find(u => u.id !== authUser?.id);
         const haystack = `${otherUser?.name} ${otherUser?.lastname} ${conv.store_room?.title ?? ""}`;
         return haystack.toLowerCase().includes(search.toLowerCase());
@@ -215,6 +256,10 @@ const Mensajes = ({ tenantLayout = false, inquiriesOnly = false }: MensajesProps
 
     const activeOtherUser = (activeConversation?.users ?? []).find(u => u.id !== authUser?.id);
     const activeInquiryLabel = activeConversation ? inquiryLabel(activeConversation) : null;
+    // HUC-06 / HUG-03: a reservation chat outside its active period is read-only.
+    const activeReservationChat = activeConversation?.reservation_chat ?? null;
+    const chatReadOnly = activeReservationChat !== null && !activeReservationChat.chat_open;
+    const chatClosedMessage = chatReadOnly ? activeReservationChat?.closed_message ?? null : null;
 
     /* ================= UI ================= */
 
@@ -258,7 +303,7 @@ const Mensajes = ({ tenantLayout = false, inquiriesOnly = false }: MensajesProps
                     ))}
                 </div>
 
-                {isManager && onlyInquiries && conversations.some(conv => conv.store_room) && (
+                {isManager && onlyInquiries && conversations.some(isInquiry) && (
                     <p role="status" className="px-4 pt-2 text-xs font-semibold text-gray-600">
                         {pendingInquiries > 0 ? INQUIRY_COPY.pendingCount(pendingInquiries) : INQUIRY_COPY.allAnswered}
                     </p>
@@ -285,7 +330,7 @@ const Mensajes = ({ tenantLayout = false, inquiriesOnly = false }: MensajesProps
                     {filteredConversations.map(conv => {
                         const otherUser = (conv.users ?? []).find(u => u.id !== authUser?.id);
                         const label = inquiryLabel(conv);
-                        const status = isManager && conv.store_room ? conv.inquiry_status ?? null : null;
+                        const status = isManager && isInquiry(conv) ? conv.inquiry_status ?? null : null;
                         const waiting = status === "pending" ? waitingLabel(conv.pending_since) : null;
                         return (
                             <div
@@ -415,8 +460,26 @@ const Mensajes = ({ tenantLayout = false, inquiriesOnly = false }: MensajesProps
                             </div>
                         )}
 
+                        {/* HUC-06 S2 / HUG-03 S3: outside the active period the
+                            history stays visible and the field is disabled. */}
+                        {chatClosedMessage && (
+                            <p role="status" className="px-4 py-2 border-t bg-gray-50 text-sm text-gray-600 m-0">
+                                {chatClosedMessage}
+                            </p>
+                        )}
+                        {sendError && !chatClosedMessage && (
+                            <p role="alert" className="px-4 py-2 border-t bg-red-50 text-sm text-red-700 m-0">
+                                {sendError}
+                            </p>
+                        )}
+
                         <div className="p-3 border-t bg-white flex items-center gap-2">
-                            <button onClick={() => fileInputRef.current?.click()}>
+                            <button
+                                onClick={() => fileInputRef.current?.click()}
+                                disabled={chatReadOnly}
+                                aria-label="Adjuntar archivo"
+                                className="disabled:opacity-40 disabled:cursor-not-allowed"
+                            >
                                 <Paperclip />
                             </button>
 
@@ -428,16 +491,19 @@ const Mensajes = ({ tenantLayout = false, inquiriesOnly = false }: MensajesProps
                             />
 
                             <input
-                                className="flex-1 bg-gray-100 rounded-full px-4 py-2 outline-none"
+                                className="flex-1 bg-gray-100 rounded-full px-4 py-2 outline-none disabled:cursor-not-allowed disabled:opacity-60"
                                 placeholder="Escribe un mensaje..."
+                                aria-label="Mensaje"
                                 value={messageText}
+                                disabled={chatReadOnly}
                                 onChange={(e) => setMessageText(e.target.value)}
                             />
 
                             <button
                                 onClick={sendMessage}
                                 aria-label="Enviar mensaje"
-                                className="bg-blue-600 text-white p-3 rounded-full"
+                                disabled={chatReadOnly}
+                                className="bg-blue-600 text-white p-3 rounded-full disabled:opacity-40 disabled:cursor-not-allowed"
                             >
                                 <Send size={18} />
                             </button>
