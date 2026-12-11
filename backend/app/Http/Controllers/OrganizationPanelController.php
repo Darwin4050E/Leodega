@@ -10,6 +10,7 @@ use App\Http\Resources\PanelMemberResource;
 use App\Http\Resources\PanelReservationResource;
 use App\Models\Organization;
 use App\Services\OrganizationHistoryService;
+use App\Services\OrganizationMembershipService;
 use App\Services\OrganizationPanelService;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
@@ -71,6 +72,24 @@ class OrganizationPanelController extends Controller
                 ->through(fn (array $row) => (new HistoryEntryResource($row))->resolve())
                 ->toArray()
         );
+    }
+
+    /**
+     * HUE-03 (escenario 2): the organization administrator removes a member.
+     * Admin-only, same gate as the history. The optional reason goes into the
+     * removal record and into the notification sent to the removed member.
+     */
+    public function removeMember(Request $request, OrganizationMembershipService $membership, string $organization, string $user): JsonResponse
+    {
+        $organization = $this->adminOrFail($request, $organization);
+
+        $data = $request->validate([
+            'reason' => ['nullable', 'string', 'max:200'],
+        ]);
+
+        $membership->remove($organization, $request->user(), (int) $user, $data['reason'] ?? null);
+
+        return response()->json(['message' => 'Miembro removido de la organización']);
     }
 
     private function adminOrFail(Request $request, string $organizationId): Organization

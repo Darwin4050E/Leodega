@@ -288,6 +288,15 @@ Route::middleware(['auth.api:sanctum', 'role:tenant'])
         Route::get('/organizations/{organization}/panel/history', [OrganizationPanelController::class, 'history']);
     });
 
+// HUE-03 (escenario 2): the organization administrator removes a member.
+// Path-addressed like the panel routes above (no `org.context`); the admin
+// gate lives in the controller. {user} keeps the same int64-safe pattern.
+Route::middleware(['auth.api:sanctum', 'role:tenant'])
+    ->where(['organization' => '[1-9][0-9]{0,17}', 'user' => '[1-9][0-9]{0,17}'])
+    ->group(function () {
+        Route::delete('/organizations/{organization}/members/{user}', [OrganizationPanelController::class, 'removeMember']);
+    });
+
 // huc-14 INV-15: the invitee side of an invitation is personal, not organization
 // addressed: no `org.context`, X-Organization-Id is ignored. {invitation} stays
 // a raw id (no model binding) so a foreign, a nonexistent and a malformed id

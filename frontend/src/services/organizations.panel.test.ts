@@ -20,6 +20,7 @@ import {
   isPanelHistoryKind,
   PANEL_HISTORY_KIND,
   PANEL_RESERVATION_STATUS,
+  removeOrganizationMember,
   type PaginatedPanelHistory,
   type PaginatedPanelReservations,
   type PanelHistoryEntry,
@@ -105,14 +106,32 @@ describe('organizations service: control panel fetchers', () => {
 });
 
 describe('organizations service: control panel wire values', () => {
-  it('PANEL_HISTORY_KIND exposes the five wire kinds', () => {
+  it('PANEL_HISTORY_KIND exposes the seven wire kinds (HUE-03 adds the member removal ones)', () => {
     expect(PANEL_HISTORY_KIND).toEqual({
       RESERVATION_CREATED: 'reservation_created',
       RESERVATION_CANCELLED: 'reservation_cancelled',
       WALLET_TOPUP: 'wallet_topup',
       WALLET_REFUND: 'wallet_refund',
       MEMBER_JOINED: 'member_joined',
+      MEMBER_REMOVED: 'member_removed',
+      REMOVED_MEMBER_JOINED: 'removed_member_joined',
     });
+  });
+
+  it('HUE-03: removeOrganizationMember calls DELETE with the trimmed reason', async () => {
+    mockApi.delete.mockResolvedValue({ data: { message: 'ok' } });
+
+    await removeOrganizationMember(5, 9, '  Fin de contrato  ');
+
+    expect(mockApi.delete).toHaveBeenCalledWith('/organizations/5/members/9', { data: { reason: 'Fin de contrato' } });
+  });
+
+  it('HUE-03: removeOrganizationMember sends no reason when it is blank', async () => {
+    mockApi.delete.mockResolvedValue({ data: { message: 'ok' } });
+
+    await removeOrganizationMember(5, 9, '   ');
+
+    expect(mockApi.delete).toHaveBeenCalledWith('/organizations/5/members/9', { data: {} });
   });
 
   it('PANEL_RESERVATION_STATUS exposes the two active statuses', () => {

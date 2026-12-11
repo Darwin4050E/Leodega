@@ -69,7 +69,10 @@ function templateFor(kind: string): string | null {
     case PANEL_HISTORY_KIND.WALLET_REFUND:
       return PANEL_COPY.historyWalletRefund;
     case PANEL_HISTORY_KIND.MEMBER_JOINED:
+    case PANEL_HISTORY_KIND.REMOVED_MEMBER_JOINED:
       return PANEL_COPY.historyMemberJoined;
+    case PANEL_HISTORY_KIND.MEMBER_REMOVED:
+      return PANEL_COPY.historyMemberRemoved;
   }
 }
 
@@ -85,6 +88,7 @@ export function composeHistorySentence(entry: PanelHistoryEntry): HistorySegment
   return fillTemplate(template, {
     actor: { text: entry.actor_name ?? PANEL_COPY.historyUnknownActor, strong: true },
     bodega: { text: entry.target_label ?? PANEL_COPY.historyUnknownWarehouse, strong: true },
+    miembro: { text: entry.target_label ?? PANEL_COPY.historyUnknownActor, strong: true },
     monto: {
       text: entry.amount === null ? PANEL_COPY.hiddenAmount : formatUSD(entry.amount, { fixed: true }),
       strong: false,

@@ -6,6 +6,7 @@ import PanelMembersTable from "../../Components/PanelMembersTable";
 import PanelReservationsTable from "../../Components/PanelReservationsTable";
 import PanelSummaryCards from "../../Components/PanelSummaryCards";
 import PanelWalletSummary from "../../Components/PanelWalletSummary";
+import RemoveMemberModal from "../../Components/RemoveMemberModal";
 import { useActiveContext } from "../../context/useActiveContext";
 import {
   PANEL_STATUS,
@@ -14,7 +15,7 @@ import {
   usePanelReservations,
   usePanelSummary,
 } from "../../hooks/useOrganizationPanel";
-import type { Organization } from "../../services/organizations";
+import type { Organization, PanelMember } from "../../services/organizations";
 import { ORGANIZATION_FORBIDDEN_MESSAGE } from "../../utils/activeContext";
 import { organizationInitials, organizationShortName } from "../../utils/organization";
 import { PANEL_COPY } from "../../utils/panelCopy";
@@ -81,8 +82,8 @@ const MemberNotice = () => (
 );
 
 /**
- * Container for `/organizacion/panel` (hue-03 PAN-W1): a read-only hub for the
- * active organization. The cached role is only the first-render hint; once the
+ * Container for `/organizacion/panel` (hue-03 PAN-W1): the hub for the active
+ * organization. Its only write action is removing a member (admin only). The cached role is only the first-render hint; once the
  * summary arrives its `role` decides what the page shows (A11). No section keeps
  * state from another organization (WS10): the hook tags its state with it.
  */
@@ -104,6 +105,19 @@ const PanelOrganizacion = () => {
   // The cached role only decides whether the first request is made; the summary role replaces it (A11).
   const isAdmin = (summary.data?.role ?? activeOrganization?.role) === "admin";
   const history = usePanelHistory(organizationId, isAdmin, historyPage);
+
+  // HUE-03: member removal. After it succeeds every section that counts or
+  // lists members is fetched again, and the history shows the removal.
+  const [memberToRemove, setMemberToRemove] = useState<PanelMember | null>(null);
+  const [notice, setNotice] = useState("");
+
+  const handleMemberRemoved = (member: PanelMember) => {
+    setMemberToRemove(null);
+    setNotice(PANEL_COPY.removeMemberSuccess(member.name));
+    members.reload();
+    summary.reload();
+    history.reload();
+  };
 
   if (activeOrganization === null) {
     return (
@@ -129,7 +143,40 @@ const PanelOrganizacion = () => {
       {!isAdmin && <MemberNotice />}
       <PanelSummaryCards status={summary.status} summary={summary.data} onRetry={summary.reload} />
       <PanelWalletSummary organizationId={activeOrganization.id} />
-      <PanelMembersTable status={members.status} members={members.data} isAdmin={isAdmin} onRetry={members.reload} />
+      {notice !== "" && (
+        <div
+          role="status"
+          className="mt-6 flex items-center justify-between gap-3 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800"
+        >
+          <span>{notice}</span>
+          <button
+            type="button"
+            onClick={() => setNotice("")}
+            aria-label="Cerrar aviso"
+            className="text-green-700 hover:text-green-900"
+          >
+            ×
+          </button>
+        </div>
+      )}
+      <PanelMembersTable
+        status={members.status}
+        members={members.data}
+        isAdmin={isAdmin}
+        onRetry={members.reload}
+        onRemove={(member) => {
+          setNotice("");
+          setMemberToRemove(member);
+        }}
+      />
+      {isAdmin && memberToRemove !== null && (
+        <RemoveMemberModal
+          organizationId={activeOrganization.id}
+          member={memberToRemove}
+          onClose={() => setMemberToRemove(null)}
+          onRemoved={handleMemberRemoved}
+        />
+      )}
       <PanelReservationsTable
         status={reservations.status}
         reservations={reservations.data}
