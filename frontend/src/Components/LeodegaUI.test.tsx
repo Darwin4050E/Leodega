@@ -60,6 +60,13 @@ vi.mock('../services/reservations', () => ({
   createPayment: mockCreatePayment,
 }));
 
+// HUC-04: the inquiry box fetches the client's own thread on mount.
+const mockSendStoreRoomInquiry = vi.hoisted(() => vi.fn());
+vi.mock('../services/inquiries', () => ({
+  sendStoreRoomInquiry: mockSendStoreRoomInquiry,
+  getMyStoreRoomInquiry: vi.fn().mockResolvedValue({ data: { conversation_id: null } }),
+}));
+
 vi.mock('../services/organizations', () => ({
   getOrganizationWallet: mockGetOrganizationWallet,
 }));
@@ -788,17 +795,55 @@ describe('LeodegaUI "Tu gestor" card', () => {
 
     expect(screen.queryByText(/Miembro desde/)).not.toBeInTheDocument();
     expect(screen.getByText('Laura')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Contactar' })).toBeInTheDocument();
+    // HUC-04: a client asks through a pre-booking inquiry instead of the general chat.
+    expect(screen.getByRole('button', { name: 'Preguntar al gestor' })).toBeInTheDocument();
   });
 
-  it('"Contactar" opens the tenant chat with the manager preselected', async () => {
+  it('HUC-04: a client gets "Preguntar al gestor" and no general "Contactar"', async () => {
+    mockGetStoreRoomDetail.mockResolvedValue({ data: storeRoomDetail });
+
+    render(<LeodegaUI />);
+    await waitFor(() => screen.getByText('Bodega Norte'));
+
+    expect(screen.getByRole('button', { name: 'Preguntar al gestor' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Contactar' })).not.toBeInTheDocument();
+  });
+
+  it('HUC-04 S3: a visitor pressing "Preguntar al gestor" goes to /login and comes back with the form open', async () => {
+    mockUseAuth.mockReturnValue({ user: null });
+    mockGetStoreRoomDetail.mockResolvedValue({ data: storeRoomDetail });
+
+    render(<LeodegaUI />);
+    await waitFor(() => screen.getByText('Bodega Norte'));
+    fireEvent.click(screen.getByRole('button', { name: 'Preguntar al gestor' }));
+
+    expect(mockNavigate).toHaveBeenCalledWith('/login', {
+      state: { from: '/leodega/7?consultar=1', reason: 'inquiry' },
+    });
+    expect(mockSendStoreRoomInquiry).not.toHaveBeenCalled();
+  });
+
+  it('a landlord viewing another landlord\'s room keeps "Contactar" to the general chat', async () => {
+    mockUseAuth.mockReturnValue({ user: { id: 99, role: 'landlord' } });
     mockGetStoreRoomDetail.mockResolvedValue({ data: storeRoomDetail });
 
     render(<LeodegaUI />);
     await waitFor(() => screen.getByText('Bodega Norte'));
     fireEvent.click(screen.getByRole('button', { name: 'Contactar' }));
 
-    expect(mockNavigate).toHaveBeenCalledWith('/arrendatario/mensajes?userId=2');
+    expect(mockNavigate).toHaveBeenCalledWith('/arrendador/mensajes?userId=2');
+    expect(screen.queryByRole('button', { name: 'Preguntar al gestor' })).not.toBeInTheDocument();
+  });
+
+  it("the room's own landlord gets neither action", async () => {
+    mockUseAuth.mockReturnValue({ user: { id: 2, role: 'landlord' } });
+    mockGetStoreRoomDetail.mockResolvedValue({ data: storeRoomDetail });
+
+    render(<LeodegaUI />);
+    await waitFor(() => screen.getByText('Bodega Norte'));
+
+    expect(screen.queryByRole('button', { name: 'Contactar' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Preguntar al gestor' })).not.toBeInTheDocument();
   });
 
   it('never renders "Verificado" or "Responde en", with or without start_date (no real source for either)', async () => {

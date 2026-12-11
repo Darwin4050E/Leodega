@@ -90,8 +90,8 @@ class InvitationResponseNotificationTest extends TestCase
             ],
             array_slice(array_map(fn ($case) => $case->value, NotificationType::cases()), 0, 15)
         );
-        // 17 up to HUC-14, plus HUE-03's organization_member_removed.
-        $this->assertCount(18, NotificationType::cases());
+        // 17 up to HUC-14, plus HUE-03's organization_member_removed and HUC-04's store_room_inquiry.
+        $this->assertCount(19, NotificationType::cases());
     }
 
     // INV-S204 (notifier level), INV-S213

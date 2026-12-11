@@ -5,16 +5,20 @@ namespace App\Http\Controllers;
 use App\Http\Requests\StoreConversationRequest;
 use App\Models\Conversation;
 use App\Models\Message;
+use Illuminate\Http\Request;
 
 class ConversationController extends Controller
 {
-    // Listar chats del usuario
-    public function index()
+    // Listar chats del usuario. HUC-04: cada chat trae la bodega consultada
+    // (null en un chat general) y ?type=inquiry deja solo las consultas
+    // ("Mis consultas").
+    public function index(Request $request)
     {
         return Conversation::whereHas('users', function ($q) {
             $q->where('user_id', auth()->id());
         })
-            ->with(['users:id,name,lastname', 'lastMessage'])
+            ->when($request->query('type') === 'inquiry', fn ($q) => $q->whereNotNull('store_room_id'))
+            ->with(['users:id,name,lastname', 'lastMessage', 'storeRoom:id,title'])
             ->withCount([
                 'messages as unread_count' => function ($q) {
                     $q->where('is_read', false)
@@ -35,8 +39,9 @@ class ConversationController extends Controller
     {
         $authId = auth()->id();
 
-        // Buscar si ya existe conversación entre ambos
-        $conversation = Conversation::whereHas('users', function ($q) use ($authId) {
+        // Buscar si ya existe conversación general entre ambos. HUC-04: los
+        // hilos de consulta (store_room_id) son por bodega y no se reutilizan aquí.
+        $conversation = Conversation::whereNull('store_room_id')->whereHas('users', function ($q) use ($authId) {
             $q->where('user_id', $authId);
         })
             ->whereHas('users', function ($q) use ($request) {

@@ -144,6 +144,8 @@ function App() {
         <Route element={<Protected />}>
           <Route path="/arrendatario/dashboard" element={<PagePrincipal />} />
           <Route path="/arrendatario/mensajes" element={<Mensajes tenantLayout />} />
+          {/* HUC-04: "Mis consultas" -- the same chat, starting on the inquiry threads. */}
+          <Route path="/arrendatario/consultas" element={<Mensajes tenantLayout inquiriesOnly />} />
           <Route path="/arrendatario/calendario" element={<CalendarioTendant />} />
           <Route path="/arrendatario/mis-reservas" element={<MisReservas />} />
           <Route path="/mi-cuenta/crear-organizacion" element={<CrearOrganizacion />} />

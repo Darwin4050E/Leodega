@@ -101,7 +101,8 @@ describe('Mensajes', () => {
 
     await waitFor(() => expect(mockCreateConversation).toHaveBeenCalledTimes(1));
     expect(mockCreateConversation).toHaveBeenCalledWith(42);
-    await waitFor(() => expect(screen.getByText('Chat')).toBeInTheDocument());
+    // The chat header names the other participant (it used to read just "Chat").
+    await waitFor(() => expect(screen.getByText('Tenant Cliente')).toBeInTheDocument());
   });
 
   it('does not call startConversation when userId is missing', async () => {
@@ -135,5 +136,77 @@ describe('Mensajes', () => {
     );
 
     await waitFor(() => expect(mockCreateConversation).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe('Mensajes "Mis consultas" (HUC-04)', () => {
+  const inquiry = {
+    id: 12,
+    users: [authUser, { id: 42, name: 'Tenant', lastname: 'Cliente' }],
+    unread_count: 1,
+    store_room: { id: 7, title: 'Bodega Norte' },
+  };
+  const general = {
+    id: 13,
+    users: [authUser, { id: 50, name: 'Otro', lastname: 'Usuario' }],
+    unread_count: 0,
+    store_room: null,
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockGetMe.mockResolvedValue({ data: { user: authUser } });
+    mockGetConversations.mockResolvedValue({ data: [inquiry, general] });
+    mockGetMessages.mockResolvedValue({ data: { data: [] } });
+    mockMarkConversationRead.mockResolvedValue({});
+  });
+
+  it('labels an inquiry thread with its warehouse', async () => {
+    renderWithRoute('/arrendatario/mensajes');
+
+    expect(await screen.findByText('Consulta: Bodega Norte')).toBeInTheDocument();
+    expect(screen.getByText('Otro Usuario')).toBeInTheDocument();
+  });
+
+  it('the "Mis consultas" filter keeps only the inquiry threads', async () => {
+    renderWithRoute('/arrendatario/mensajes');
+    await screen.findByText('Otro Usuario');
+
+    screen.getByRole('button', { name: 'Mis consultas' }).click();
+
+    await waitFor(() => expect(screen.queryByText('Otro Usuario')).not.toBeInTheDocument());
+    expect(screen.getByText('Consulta: Bodega Norte')).toBeInTheDocument();
+  });
+
+  it('the /arrendatario/consultas entry starts on the inquiries', async () => {
+    render(
+      <MemoryRouter initialEntries={['/arrendatario/consultas']}>
+        <Mensajes inquiriesOnly />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText('Consulta: Bodega Norte')).toBeInTheDocument();
+    expect(screen.queryByText('Otro Usuario')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Mis consultas' })).toBeInTheDocument();
+  });
+
+  it('shows an empty state when there are no inquiries', async () => {
+    mockGetConversations.mockResolvedValue({ data: [general] });
+    render(
+      <MemoryRouter initialEntries={['/arrendatario/consultas']}>
+        <Mensajes inquiriesOnly />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText('Aún no has hecho consultas sobre bodegas.')).toBeInTheDocument();
+  });
+
+  it('?conversationId opens that thread with the warehouse in its header and clears the param', async () => {
+    renderWithRoute('/arrendatario/consultas?conversationId=12');
+
+    await waitFor(() => expect(mockGetMessages).toHaveBeenCalledWith(12));
+    expect(mockMarkConversationRead).toHaveBeenCalledWith(12);
+    expect(await screen.findByRole('button', { name: 'Ver bodega' })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId('search-params-probe')).toHaveTextContent(''));
   });
 });
