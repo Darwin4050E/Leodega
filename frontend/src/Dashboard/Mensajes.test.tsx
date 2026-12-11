@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, useSearchParams } from 'react-router-dom';
 import React from 'react';
 
@@ -126,6 +126,31 @@ describe('Mensajes', () => {
     }
   );
 
+  it('a new chat whose create response has no participants takes them from the list (no blank page)', async () => {
+    const bare = { id: newConversation.id, unread_count: 0 };
+    const users = newConversation.users;
+    mockCreateConversation.mockResolvedValue({ data: bare });
+    mockGetConversations.mockResolvedValue({ data: [{ ...bare, users }] });
+
+    renderWithRoute('/arrendador/mensajes?userId=42');
+
+    await waitFor(() => expect(mockCreateConversation).toHaveBeenCalledWith(42));
+    await waitFor(() =>
+      expect(screen.getAllByText('Tenant Cliente').length).toBeGreaterThan(0)
+    );
+    expect(mockGetMessages).toHaveBeenCalledWith(99);
+  });
+
+  it('falls back to "Chat" instead of crashing when no participants are known', async () => {
+    const bare = { id: newConversation.id, unread_count: 0 };
+    mockCreateConversation.mockResolvedValue({ data: bare });
+    mockGetConversations.mockResolvedValue({ data: [] });
+
+    renderWithRoute('/arrendador/mensajes?userId=42');
+
+    await waitFor(() => expect(screen.getByText('Chat')).toBeInTheDocument());
+  });
+
   it('still calls startConversation only once under React StrictMode double-invoke', async () => {
     render(
       <React.StrictMode>
@@ -208,5 +233,120 @@ describe('Mensajes "Mis consultas" (HUC-04)', () => {
     expect(mockMarkConversationRead).toHaveBeenCalledWith(12);
     expect(await screen.findByRole('button', { name: 'Ver bodega' })).toBeInTheDocument();
     await waitFor(() => expect(screen.getByTestId('search-params-probe')).toHaveTextContent(''));
+  });
+});
+
+describe('Mensajes, the manager side of inquiries (HUG-01)', () => {
+  const manager = { id: 1, name: 'Marta', lastname: 'Gestora', role: 'landlord' };
+  const client = (id: number, name: string) => ({ id, name, lastname: 'Cliente' });
+  const answered = {
+    id: 21,
+    users: [manager, client(61, 'Respondido')],
+    unread_count: 0,
+    store_room: { id: 7, title: 'Bodega Norte' },
+    inquiry_status: 'answered',
+    pending_since: null,
+  };
+  const pendingNew = {
+    id: 22,
+    users: [manager, client(62, 'Reciente')],
+    unread_count: 1,
+    store_room: { id: 7, title: 'Bodega Norte' },
+    inquiry_status: 'pending',
+    pending_since: '2026-12-09 10:00:00',
+  };
+  const general = {
+    id: 23,
+    users: [manager, client(63, 'General')],
+    unread_count: 0,
+    store_room: null,
+    inquiry_status: null,
+    pending_since: null,
+  };
+  const pendingOld = {
+    id: 24,
+    users: [manager, client(64, 'Antiguo')],
+    unread_count: 0,
+    store_room: { id: 8, title: 'Bodega Sur' },
+    inquiry_status: 'pending',
+    pending_since: '2026-12-01 10:00:00',
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockGetMe.mockResolvedValue({ data: { user: manager } });
+    // API order: most recent activity first.
+    mockGetConversations.mockResolvedValue({ data: [answered, pendingNew, general, pendingOld] });
+    mockGetMessages.mockResolvedValue({ data: { data: [] } });
+    mockMarkConversationRead.mockResolvedValue({});
+  });
+
+  const rowIds = () =>
+    screen.getAllByTestId(/^conversation-/).map((row) => row.getAttribute('data-testid'));
+
+  it('scenario 2: tags each inquiry as pending or answered, not the general chats', async () => {
+    renderWithRoute('/arrendador/mensajes');
+    await screen.findByText('General Cliente');
+
+    expect(screen.getAllByText('Pendiente')).toHaveLength(2);
+    expect(screen.getAllByText('Respondida')).toHaveLength(1);
+    expect(screen.getByTestId('conversation-23')).not.toHaveTextContent(/Pendiente|Respondida/);
+  });
+
+  it('scenario 3: "Consultas" lists the pending ones first, the longest wait on top', async () => {
+    renderWithRoute('/arrendador/mensajes');
+    await screen.findByText('General Cliente');
+
+    screen.getByRole('button', { name: /^Consultas/ }).click();
+
+    await waitFor(() => expect(screen.queryByText('General Cliente')).not.toBeInTheDocument());
+    expect(rowIds()).toEqual(['conversation-24', 'conversation-22', 'conversation-21']);
+    expect(screen.getByRole('status')).toHaveTextContent('2 consultas sin responder');
+    expect(screen.getByTestId('conversation-24')).toHaveTextContent(/Esperando hace \d+ días/);
+  });
+
+  it('"Todos" keeps the order of the latest activity', async () => {
+    renderWithRoute('/arrendador/mensajes');
+    await screen.findByText('General Cliente');
+
+    expect(rowIds()).toEqual(['conversation-21', 'conversation-22', 'conversation-23', 'conversation-24']);
+  });
+
+  it('shows the pending count on the filter and says when everything is answered', async () => {
+    mockGetConversations.mockResolvedValue({ data: [answered, general] });
+    renderWithRoute('/arrendador/mensajes');
+    await screen.findByText('General Cliente');
+
+    expect(screen.queryByLabelText(/sin responder/)).not.toBeInTheDocument();
+    screen.getByRole('button', { name: /^Consultas/ }).click();
+
+    expect(await screen.findByText('Todas las consultas están respondidas.')).toBeInTheDocument();
+  });
+
+  it('a reply refreshes the list, so the inquiry turns answered', async () => {
+    const { sendMessage } = await import('../services/conversations');
+    vi.mocked(sendMessage).mockResolvedValue({} as never);
+    renderWithRoute('/arrendador/mensajes?conversationId=24');
+    await waitFor(() => expect(mockGetMessages).toHaveBeenCalledWith(24));
+
+    mockGetConversations.mockResolvedValue({
+      data: [{ ...pendingOld, inquiry_status: 'answered', pending_since: null }, answered, pendingNew, general],
+    });
+    const input = screen.getByPlaceholderText(/mensaje/i);
+    fireEvent.change(input, { target: { value: 'Sí, tiene acceso para camiones.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar mensaje' }));
+
+    await waitFor(() => expect(sendMessage).toHaveBeenCalled());
+    await waitFor(() => expect(screen.getByTestId('conversation-24')).toHaveTextContent('Respondida'));
+  });
+
+  it('uses the manager wording for an empty inquiry list', async () => {
+    mockGetConversations.mockResolvedValue({ data: [general] });
+    renderWithRoute('/arrendador/mensajes');
+    await screen.findByText('General Cliente');
+
+    screen.getByRole('button', { name: /^Consultas/ }).click();
+
+    expect(await screen.findByText('Aún no recibes consultas sobre tus bodegas.')).toBeInTheDocument();
   });
 });

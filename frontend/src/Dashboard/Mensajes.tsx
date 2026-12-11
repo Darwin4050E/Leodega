@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { INQUIRY_COPY } from "../utils/inquiryCopy";
+import { countPending, sortForManager, waitingLabel, type InquiryStatusFields } from "../utils/inquiryStatus";
 import {
     getMe,
     getConversations,
@@ -17,6 +18,8 @@ interface User {
     id: number;
     name: string;
     lastname: string;
+    /** Only the signed-in user (/me) carries it; HUG-01 keys the manager view on it. */
+    role?: string;
 }
 
 interface Message {
@@ -32,9 +35,11 @@ interface Message {
     file_name?: string;
 }
 
-interface Conversation {
+// HUG-01: inquiry threads also carry inquiry_status and pending_since.
+interface Conversation extends InquiryStatusFields {
     id: number;
-    users: User[];
+    // Optional: a conversation fresh from POST /conversations may arrive without it.
+    users?: User[];
     last_message?: Message;
     unread_count: number;
     /** HUC-04: the warehouse a pre-booking inquiry is about; null on a general chat. */
@@ -146,9 +151,11 @@ const Mensajes = ({ tenantLayout = false, inquiriesOnly = false }: MensajesProps
     const startConversation = async (userId: number) => {
         const res = await createConversation(userId);
         setShowNewChat(false);
-        setActiveConversation(res.data);
+        // Prefer the listed copy: it carries the participants, unread count and
+        // warehouse the header needs, whatever the create response includes.
+        const list = await loadConversations();
+        setActiveConversation(list.find(conv => conv.id === res.data.id) ?? res.data);
         loadMessages(res.data.id);
-        loadConversations();
     };
 
     /* ================= EFFECTS ================= */
@@ -191,14 +198,22 @@ const Mensajes = ({ tenantLayout = false, inquiriesOnly = false }: MensajesProps
 
     /* ================= FILTER ================= */
 
-    const filteredConversations = conversations.filter(conv => {
+    // HUG-01: the manager sees which inquiries wait for an answer.
+    const isManager = authUser?.role === "landlord";
+    const inquiriesTitle = isManager ? INQUIRY_COPY.managerInquiries : INQUIRY_COPY.myInquiries;
+
+    const matchingConversations = conversations.filter(conv => {
         if (onlyInquiries && !conv.store_room) return false;
-        const otherUser = conv.users.find(u => u.id !== authUser?.id);
+        const otherUser = (conv.users ?? []).find(u => u.id !== authUser?.id);
         const haystack = `${otherUser?.name} ${otherUser?.lastname} ${conv.store_room?.title ?? ""}`;
         return haystack.toLowerCase().includes(search.toLowerCase());
     });
+    // Scenario 3: in "Consultas", pending ones first, the longest wait on top.
+    const filteredConversations =
+        isManager && onlyInquiries ? sortForManager(matchingConversations) : matchingConversations;
+    const pendingInquiries = isManager ? countPending(conversations) : 0;
 
-    const activeOtherUser = activeConversation?.users.find(u => u.id !== authUser?.id);
+    const activeOtherUser = (activeConversation?.users ?? []).find(u => u.id !== authUser?.id);
     const activeInquiryLabel = activeConversation ? inquiryLabel(activeConversation) : null;
 
     /* ================= UI ================= */
@@ -209,7 +224,7 @@ const Mensajes = ({ tenantLayout = false, inquiriesOnly = false }: MensajesProps
             {/* SIDEBAR */}
             <div className="w-1/4 bg-white border-r flex flex-col">
                 <div className="p-4 border-b flex justify-between items-center">
-                    <h2 className="font-bold text-lg">{onlyInquiries ? INQUIRY_COPY.myInquiries : "Chats"}</h2>
+                    <h2 className="font-bold text-lg">{onlyInquiries ? inquiriesTitle : "Chats"}</h2>
                     <button onClick={() => { setShowNewChat(true); loadUsers(); }} aria-label="Nuevo chat">
                         <Plus />
                     </button>
@@ -219,7 +234,7 @@ const Mensajes = ({ tenantLayout = false, inquiriesOnly = false }: MensajesProps
                 <div className="px-2 pt-2 flex gap-1" role="group" aria-label="Filtrar chats">
                     {[
                         { value: false, label: INQUIRY_COPY.allChats },
-                        { value: true, label: INQUIRY_COPY.myInquiries },
+                        { value: true, label: inquiriesTitle },
                     ].map(option => (
                         <button
                             key={option.label}
@@ -231,9 +246,23 @@ const Mensajes = ({ tenantLayout = false, inquiriesOnly = false }: MensajesProps
                             }`}
                         >
                             {option.label}
+                            {option.value && pendingInquiries > 0 && (
+                                <span
+                                    className="ml-1 rounded-full bg-amber-400 px-1.5 text-[10px] text-amber-950"
+                                    aria-label={INQUIRY_COPY.pendingCount(pendingInquiries)}
+                                >
+                                    {pendingInquiries}
+                                </span>
+                            )}
                         </button>
                     ))}
                 </div>
+
+                {isManager && onlyInquiries && conversations.some(conv => conv.store_room) && (
+                    <p role="status" className="px-4 pt-2 text-xs font-semibold text-gray-600">
+                        {pendingInquiries > 0 ? INQUIRY_COPY.pendingCount(pendingInquiries) : INQUIRY_COPY.allAnswered}
+                    </p>
+                )}
 
                 <div className="p-2 border-b">
                     <div className="flex items-center bg-gray-100 rounded px-2">
@@ -249,17 +278,23 @@ const Mensajes = ({ tenantLayout = false, inquiriesOnly = false }: MensajesProps
 
                 <div className="flex-1 overflow-y-auto">
                     {onlyInquiries && filteredConversations.length === 0 && (
-                        <p className="px-4 py-6 text-sm text-gray-500">{INQUIRY_COPY.noInquiries}</p>
+                        <p className="px-4 py-6 text-sm text-gray-500">
+                            {isManager ? INQUIRY_COPY.managerNoInquiries : INQUIRY_COPY.noInquiries}
+                        </p>
                     )}
                     {filteredConversations.map(conv => {
-                        const otherUser = conv.users.find(u => u.id !== authUser?.id);
+                        const otherUser = (conv.users ?? []).find(u => u.id !== authUser?.id);
                         const label = inquiryLabel(conv);
+                        const status = isManager && conv.store_room ? conv.inquiry_status ?? null : null;
+                        const waiting = status === "pending" ? waitingLabel(conv.pending_since) : null;
                         return (
                             <div
                                 key={conv.id}
+                                data-testid={`conversation-${conv.id}`}
                                 onClick={() => openConversation(conv)}
                                 className={`px-4 py-3 border-b cursor-pointer flex gap-3
-                                    ${conv.unread_count > 0 ? "bg-blue-50" : "hover:bg-gray-100"}`}
+                                    ${status === "pending" ? "border-l-4 border-l-amber-400" : ""}
+                                    ${conv.unread_count > 0 ? "bg-blue-50" : status === "pending" ? "bg-amber-50 hover:bg-amber-100" : "hover:bg-gray-100"}`}
                             >
                                 <div className="w-10 h-10 rounded-full bg-blue-500 text-white flex items-center justify-center font-bold">
                                     {otherUser?.name.charAt(0)}
@@ -271,6 +306,20 @@ const Mensajes = ({ tenantLayout = false, inquiriesOnly = false }: MensajesProps
                                     </p>
                                     {label && (
                                         <p className="text-xs font-semibold text-purple-700 truncate">{label}</p>
+                                    )}
+                                    {status && (
+                                        <p className="flex items-center gap-2 text-xs">
+                                            <span
+                                                className={`rounded-full px-2 py-0.5 font-semibold ${
+                                                    status === "pending"
+                                                        ? "bg-amber-100 text-amber-800"
+                                                        : "bg-green-100 text-green-800"
+                                                }`}
+                                            >
+                                                {status === "pending" ? INQUIRY_COPY.pending : INQUIRY_COPY.answered}
+                                            </span>
+                                            {waiting && <span className="text-amber-800">{waiting}</span>}
+                                        </p>
                                     )}
                                     {conv.last_message && (
                                         <p className="text-sm truncate text-gray-500">
@@ -387,6 +436,7 @@ const Mensajes = ({ tenantLayout = false, inquiriesOnly = false }: MensajesProps
 
                             <button
                                 onClick={sendMessage}
+                                aria-label="Enviar mensaje"
                                 className="bg-blue-600 text-white p-3 rounded-full"
                             >
                                 <Send size={18} />

@@ -28,3 +28,21 @@ const NOTIFICATION_ROUTES: ReadonlyMap<string, string> = new Map([
 export function resolveNotificationRoute(type: string): string | null {
   return NOTIFICATION_ROUTES.get(type) ?? null;
 }
+
+/**
+ * HUG-01 S1: like resolveNotificationRoute, but an inquiry notification opens
+ * its own thread. The page still comes from the type alone; the payload can
+ * only add a positive integer `conversationId`, so it never picks the route.
+ */
+export function resolveNotificationLink(
+  type: string,
+  data?: Record<string, unknown> | null,
+): string | null {
+  const path = resolveNotificationRoute(type);
+  if (path === null || type !== NOTIFICATION_TYPE.STORE_ROOM_INQUIRY) return path;
+
+  const id = data?.conversation_id;
+  return typeof id === "number" && Number.isSafeInteger(id) && id > 0
+    ? `${path}?conversationId=${id}`
+    : path;
+}

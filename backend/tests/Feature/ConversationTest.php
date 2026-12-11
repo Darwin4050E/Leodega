@@ -69,4 +69,24 @@ class ConversationTest extends TestCase
         $response->assertJsonPath('id', $existing->id);
         $this->assertDatabaseCount('conversations', 1);
     }
+
+    // The web chat header reads the participants of the conversation it opens:
+    // without them a freshly started chat rendered a blank page.
+    public function test_store_returns_the_participants_for_a_new_and_an_existing_conversation()
+    {
+        $user = User::factory()->create(['name' => 'Ana', 'lastname' => 'Pérez']);
+        $other = User::factory()->create(['name' => 'Marta', 'lastname' => 'Ruiz']);
+
+        foreach ([201, 200] as $status) {
+            $response = $this->actingAs($user, 'sanctum')->postJson('/api/conversations', [
+                'user_id' => $other->id,
+            ]);
+
+            $response->assertStatus($status);
+            $response->assertJsonCount(2, 'users');
+            $response->assertJsonFragment(['id' => $other->id, 'name' => 'Marta', 'lastname' => 'Ruiz']);
+            $response->assertJsonPath('store_room', null);
+            $response->assertJsonMissingPath('users.0.email');
+        }
+    }
 }

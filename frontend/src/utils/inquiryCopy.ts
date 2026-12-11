@@ -19,6 +19,14 @@ export const INQUIRY_COPY = {
   allChats: "Todos",
   inquiryAbout: (title: string) => `Consulta: ${title}`,
   noInquiries: "Aún no has hecho consultas sobre bodegas.",
+  // HUG-01: the manager's side of the same threads.
+  managerInquiries: "Consultas",
+  managerNoInquiries: "Aún no recibes consultas sobre tus bodegas.",
+  pending: "Pendiente",
+  answered: "Respondida",
+  pendingCount: (count: number) =>
+    count === 1 ? "1 consulta sin responder" : `${count} consultas sin responder`,
+  allAnswered: "Todas las consultas están respondidas.",
 } as const;
 
 /** Router state reason set when a visitor presses "Preguntar al gestor". */
