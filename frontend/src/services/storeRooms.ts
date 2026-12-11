@@ -22,12 +22,26 @@ export interface StoreRoomDetail {
     /** `user.start_date`; not nullable at the DB level (default CURRENT_DATE), but kept
      * optional here defensively since older cached responses may omit it. */
     start_date?: string;
+    /** HUC-09: average over every review of the manager's warehouses. */
+    rating_avg?: number;
+    rating_count?: number;
   };
   latitude: number | null;
   longitude: number | null;
   rating_avg: number;
   rating_count: number;
+  /** HUC-09: the latest public reviews of this warehouse, newest first. */
+  reviews?: PublicReview[];
   is_available_now: boolean;
+}
+
+/** HUC-09: a review as shown publicly (author abbreviated, e.g. "Ana T."). */
+export interface PublicReview {
+  id: number;
+  stars: number;
+  comment: string;
+  author: string;
+  created_at: string | null;
 }
 
 export interface StoreRoomSummary {

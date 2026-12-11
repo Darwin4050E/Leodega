@@ -447,6 +447,35 @@ describe('LeodegaUI rating display', () => {
     expect(screen.getByText('(8)')).toBeInTheDocument();
   });
 
+  // HUC-09 S1: the reviews show publicly and the manager's average appears.
+  it('shows the public reviews and the manager average', async () => {
+    mockGetStoreRoomDetail.mockResolvedValue({
+      data: {
+        ...storeRoomDetail,
+        landlord: { ...storeRoomDetail.landlord, rating_avg: 4.5, rating_count: 12 },
+        reviews: [{ id: 1, stars: 5, comment: 'Excelente bodega, muy limpia.', author: 'Ana T.', created_at: null }],
+      },
+    });
+
+    render(<LeodegaUI />);
+    await waitFor(() => screen.getByText('Bodega Norte'));
+
+    expect(screen.getByTestId('landlord-rating')).toHaveTextContent('4.5 · 12 reseñas');
+    expect(screen.getByRole('heading', { name: /^Reseñas/ })).toBeInTheDocument();
+    expect(screen.getByText('Ana T.')).toBeInTheDocument();
+    expect(screen.getByText('Excelente bodega, muy limpia.')).toBeInTheDocument();
+  });
+
+  it('says when the manager and the warehouse have no reviews', async () => {
+    mockGetStoreRoomDetail.mockResolvedValue({ data: { ...storeRoomDetail, reviews: [] } });
+
+    render(<LeodegaUI />);
+    await waitFor(() => screen.getByText('Bodega Norte'));
+
+    expect(screen.getByTestId('landlord-rating')).toHaveTextContent('Sin reseñas todavía');
+    expect(screen.getByText('Esta bodega aún no tiene reseñas.')).toBeInTheDocument();
+  });
+
   it('renders 0 filled stars and (0) for a zero-rating room', async () => {
     mockGetStoreRoomDetail.mockResolvedValue({
       data: { ...storeRoomDetail, rating_avg: 0, rating_count: 0 },

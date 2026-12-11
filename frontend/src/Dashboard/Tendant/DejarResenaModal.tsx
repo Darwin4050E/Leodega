@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Star } from "lucide-react";
 
-import { rateStoreRoom } from "../../services/ratings";
+import { rateReservation, REVIEW_COMMENT_MAX, REVIEW_COMMENT_MIN } from "../../services/ratings";
 import { asApiError } from "../../api/errors";
 import type { TenantReservation } from "../../services/reservations";
 
@@ -16,10 +16,9 @@ const GENERIC_ERROR = "No se pudo publicar tu reseña. Inténtalo de nuevo.";
 
 /**
  * Review modal for a finished reservation. Copy follows ResReviewForm
- * (PrototipoLeodega-main/js/TenantReservasPage.jsx:51-71). Posts through the
- * same service as the catalog's "Calificar" (POST /ratings), which links the
- * rating to the storeroom and the authenticated user: one review per
- * storeroom, so a repeat is answered with 409.
+ * (PrototipoLeodega-main/js/TenantReservasPage.jsx:51-71). HUC-09: posts the
+ * reservation (POST /ratings), which the backend ties to its warehouse and
+ * manager; one review per reservation, so a repeat is answered with 409.
  */
 const DejarResenaModal = ({ reservation, onClose, onReviewed }: DejarResenaModalProps) => {
   const [stars, setStars] = useState(0);
@@ -28,22 +27,26 @@ const DejarResenaModal = ({ reservation, onClose, onReviewed }: DejarResenaModal
   const [error, setError] = useState("");
 
   const title = reservation.store_rooms?.title ?? "Bodega";
-  const ready = stars > 0 && text.trim().length > 0 && !submitting;
+  const length = text.trim().length;
+  const tooShort = length > 0 && length < REVIEW_COMMENT_MIN;
+  const ready = stars > 0 && length >= REVIEW_COMMENT_MIN && !submitting;
 
   const handleSubmit = async () => {
     if (!ready) return;
     setSubmitting(true);
     setError("");
     try {
-      await rateStoreRoom({
-        store_id: reservation.store_room_id,
+      await rateReservation({
+        reservation_id: reservation.id,
         stars,
         comment: text.trim(),
       });
       onReviewed();
     } catch (err: unknown) {
       const apiError = asApiError(err);
-      setError(apiError.response?.data?.message || GENERIC_ERROR);
+      const data = apiError.response?.data as { message?: string; errors?: Record<string, string[]> } | undefined;
+      const fieldError = data?.errors ? Object.values(data.errors)[0]?.[0] : undefined;
+      setError(fieldError || data?.message || GENERIC_ERROR);
       setSubmitting(false);
     }
   };
@@ -91,9 +94,23 @@ const DejarResenaModal = ({ reservation, onClose, onReviewed }: DejarResenaModal
             value={text}
             onChange={(e) => setText(e.target.value)}
             rows={3}
+            maxLength={REVIEW_COMMENT_MAX}
+            aria-describedby="review-text-hint"
+            aria-invalid={tooShort}
             placeholder="Cuéntanos sobre la bodega, el acceso, el gestor…"
-            className="w-full px-3 py-2.5 border border-gray-300 rounded-lg text-sm resize-y"
+            className={`w-full px-3 py-2.5 border rounded-lg text-sm resize-y ${
+              tooShort ? "border-red-400" : "border-gray-300"
+            }`}
           />
+          <p
+            id="review-text-hint"
+            className={`flex justify-between text-xs mt-1 mb-0 ${tooShort ? "text-red-600" : "text-gray-500"}`}
+          >
+            <span>Mínimo {REVIEW_COMMENT_MIN} caracteres.</span>
+            <span>
+              {length}/{REVIEW_COMMENT_MAX}
+            </span>
+          </p>
           {error && (
             <p role="alert" className="text-sm text-red-600 mt-2 mb-0">
               {error}

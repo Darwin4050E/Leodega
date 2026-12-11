@@ -28,9 +28,15 @@ class StoreRoomDetailResource extends JsonResource
 {
     /**
      * @param  array{avg: float, count: int}  $ratingSummary
+     * @param  list<array<string, mixed>>  $reviews  HUC-09: latest public reviews
+     * @param  array{avg: float, count: int}|null  $landlordRating  HUC-09: the manager's average
      */
-    public function __construct($resource, private array $ratingSummary)
-    {
+    public function __construct(
+        $resource,
+        private array $ratingSummary,
+        private array $reviews = [],
+        private ?array $landlordRating = null,
+    ) {
         parent::__construct($resource);
     }
 
@@ -65,12 +71,16 @@ class StoreRoomDetailResource extends JsonResource
                 // "Y-m-d" (or null) string from the DB, never a Carbon
                 // instance.
                 'start_date' => $this->landlord->user->start_date,
+                // HUC-09: average of every review of the manager's warehouses.
+                'rating_avg' => $this->landlordRating['avg'] ?? 0.0,
+                'rating_count' => $this->landlordRating['count'] ?? 0,
             ],
 
             'latitude' => $this->latitude !== null ? (float) $this->latitude : null,
             'longitude' => $this->longitude !== null ? (float) $this->longitude : null,
             'rating_avg' => $this->ratingSummary['avg'],
             'rating_count' => $this->ratingSummary['count'],
+            'reviews' => $this->reviews,
             'is_available_now' => ! $this->currentlyOccupiedReservations()->exists(),
         ];
     }

@@ -3,7 +3,8 @@
 namespace Tests\Feature;
 
 use App\Models\Ratings;
-use App\Models\StoreRooms;
+use App\Models\Reservations;
+use App\Models\Tenants;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -94,17 +95,24 @@ class ErrorShapeInvariantTest extends TestCase
     public function test_ratings_duplicate_exception_self_render_has_no_status_key()
     {
         $user = User::factory()->create();
-        $storeRoom = StoreRooms::factory()->create();
+        // HUC-09: one review per finished reservation.
+        $reservation = Reservations::factory()->create([
+            'tenant_id' => Tenants::factory()->create(['user_id' => $user->id])->id,
+            'status' => 'confirmed',
+            'start_date' => today()->subDays(10),
+            'end_date' => today()->subDay(),
+        ]);
 
         Ratings::factory()->create([
-            'store_id' => $storeRoom->id,
+            'store_id' => $reservation->store_room_id,
             'user_id' => $user->id,
+            'reservation_id' => $reservation->id,
         ]);
 
         $response = $this->actingAs($user, 'sanctum')->postJson('/api/ratings', [
-            'store_id' => $storeRoom->id,
+            'reservation_id' => $reservation->id,
             'stars' => 3,
-            'comment' => 'Repetido',
+            'comment' => 'Repetido otra vez',
         ]);
 
         $response->assertStatus(409);
