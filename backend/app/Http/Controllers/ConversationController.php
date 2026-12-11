@@ -5,19 +5,27 @@ namespace App\Http\Controllers;
 use App\Http\Requests\StoreConversationRequest;
 use App\Models\Conversation;
 use App\Models\Message;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class ConversationController extends Controller
 {
     // Listar chats del usuario. HUC-04: cada chat trae la bodega consultada
     // (null en un chat general) y ?type=inquiry deja solo las consultas
     // ("Mis consultas").
+    //
+    // HUG-01: cada consulta trae además `inquiry_status` ('pending' si el
+    // cliente espera respuesta del gestor, 'answered' si no) y `pending_since`
+    // (el primer mensaje del cliente que sigue sin respuesta), para que el
+    // gestor priorice las más antiguas. En un chat general ambos son null.
     public function index(Request $request)
     {
-        return Conversation::whereHas('users', function ($q) {
+        $conversations = Conversation::whereHas('users', function ($q) {
             $q->where('user_id', auth()->id());
         })
             ->when($request->query('type') === 'inquiry', fn ($q) => $q->whereNotNull('store_room_id'))
+            ->addSelect(['pending_since' => $this->pendingSinceSubquery()])
             ->with(['users:id,name,lastname', 'lastMessage', 'storeRoom:id,title'])
             ->withCount([
                 'messages as unread_count' => function ($q) {
@@ -32,6 +40,41 @@ class ConversationController extends Controller
                     ->limit(1)
             )
             ->get();
+
+        return $conversations->each(function (Conversation $conversation) {
+            $conversation->setAttribute('inquiry_status', match (true) {
+                $conversation->store_room_id === null => null,
+                $conversation->getAttribute('pending_since') !== null => 'pending',
+                default => 'answered',
+            });
+        });
+    }
+
+    /**
+     * HUG-01: fecha del primer mensaje del cliente que el gestor aún no
+     * respondió, es decir, el más antiguo que no tiene ningún mensaje del
+     * gestor después (por id, no por hora, para no empatar en el mismo
+     * segundo). null si todo está respondido o si no es una consulta: en un
+     * chat general no hay bodega, así que no hay gestor que comparar.
+     */
+    private function pendingSinceSubquery(): Builder
+    {
+        // Usuario gestor dueño de la bodega consultada.
+        $managerUserId = fn (Builder $q) => $q->select('landlords.user_id')
+            ->from('storeRooms')
+            ->join('landlords', 'landlords.id', '=', 'storeRooms.landlord_id')
+            ->whereColumn('storeRooms.id', 'conversations.store_room_id')
+            ->limit(1);
+
+        return DB::table('messages as pending')
+            ->selectRaw('min(pending.created_at)')
+            ->whereColumn('pending.conversation_id', 'conversations.id')
+            ->where('pending.sender_id', '!=', $managerUserId)
+            ->whereNotExists(fn (Builder $q) => $q->selectRaw('1')
+                ->from('messages as reply')
+                ->whereColumn('reply.conversation_id', 'pending.conversation_id')
+                ->whereColumn('reply.id', '>', 'pending.id')
+                ->where('reply.sender_id', $managerUserId));
     }
 
     // Crear conversación (1 a 1)
@@ -49,17 +92,16 @@ class ConversationController extends Controller
             })
             ->first();
 
-        if ($conversation) {
-            return $conversation;
+        if (! $conversation) {
+            $conversation = Conversation::create();
+
+            $conversation->users()->attach([
+                $authId,
+                $request->user_id,
+            ]);
         }
 
-        $conversation = Conversation::create();
-
-        $conversation->users()->attach([
-            $authId,
-            $request->user_id,
-        ]);
-
-        return $conversation;
+        // Same shape as index(): the chat header reads the participants.
+        return $conversation->load(['users:id,name,lastname', 'storeRoom:id,title']);
     }
 }
