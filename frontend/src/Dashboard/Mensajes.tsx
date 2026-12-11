@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { INQUIRY_COPY } from "../utils/inquiryCopy";
 import {
     getMe,
     getConversations,
@@ -25,6 +26,8 @@ interface Message {
     created_at: string;
     sender: User;
     file_path?: string;
+    /** Public URL of the attachment (file_path is the disk path). */
+    file_url?: string | null;
     file_type?: string;
     file_name?: string;
 }
@@ -34,17 +37,27 @@ interface Conversation {
     users: User[];
     last_message?: Message;
     unread_count: number;
+    /** HUC-04: the warehouse a pre-booking inquiry is about; null on a general chat. */
+    store_room?: { id: number; title: string | null } | null;
 }
 
 interface MensajesProps {
     // The tenant route renders its own header (it is not nested in <Layout/>),
     // so the chat must fill the height left under it instead of the screen.
     tenantLayout?: boolean;
+    /** HUC-04: start on "Mis consultas" (only pre-booking inquiries). */
+    inquiriesOnly?: boolean;
 }
 
-const Mensajes = ({ tenantLayout = false }: MensajesProps) => {
+const inquiryLabel = (conv: Conversation): string | null =>
+    conv.store_room ? INQUIRY_COPY.inquiryAbout(conv.store_room.title ?? `Bodega #${conv.store_room.id}`) : null;
+
+const Mensajes = ({ tenantLayout = false, inquiriesOnly = false }: MensajesProps) => {
+    const navigate = useNavigate();
     const [searchParams, setSearchParams] = useSearchParams();
+    const [onlyInquiries, setOnlyInquiries] = useState(inquiriesOnly);
     const openedUserIdRef = useRef<number | null>(null);
+    const openedConversationIdRef = useRef<number | null>(null);
     const [authUser, setAuthUser] = useState<User | null>(null);
     const [conversations, setConversations] = useState<Conversation[]>([]);
     const [activeConversation, setActiveConversation] = useState<Conversation | null>(null);
@@ -66,9 +79,12 @@ const Mensajes = ({ tenantLayout = false }: MensajesProps) => {
         setAuthUser(res.data.user);
     };
 
+    // Always loads every chat; "Mis consultas" filters the loaded list, so a
+    // thread opened from ?conversationId= is found whatever the filter.
     const loadConversations = async () => {
         const res = await getConversations();
         setConversations(res.data);
+        return res.data as Conversation[];
     };
 
     const loadMessages = async (id: number) => {
@@ -156,7 +172,18 @@ const Mensajes = ({ tenantLayout = false }: MensajesProps) => {
             startConversation(userId);
         }
 
-        if (raw !== null) {
+        // HUC-04: "Ver conversación" from a warehouse opens that inquiry thread.
+        const rawConversation = searchParams.get("conversationId");
+        const conversationId = rawConversation !== null ? Number(rawConversation) : NaN;
+        if (Number.isInteger(conversationId) && conversationId > 0 && openedConversationIdRef.current !== conversationId) {
+            openedConversationIdRef.current = conversationId;
+            loadConversations().then((list) => {
+                const target = list.find((conv) => conv.id === conversationId);
+                if (target) openConversation(target);
+            });
+        }
+
+        if (raw !== null || rawConversation !== null) {
             setSearchParams({}, { replace: true });
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -165,11 +192,14 @@ const Mensajes = ({ tenantLayout = false }: MensajesProps) => {
     /* ================= FILTER ================= */
 
     const filteredConversations = conversations.filter(conv => {
+        if (onlyInquiries && !conv.store_room) return false;
         const otherUser = conv.users.find(u => u.id !== authUser?.id);
-        return `${otherUser?.name} ${otherUser?.lastname}`
-            .toLowerCase()
-            .includes(search.toLowerCase());
+        const haystack = `${otherUser?.name} ${otherUser?.lastname} ${conv.store_room?.title ?? ""}`;
+        return haystack.toLowerCase().includes(search.toLowerCase());
     });
+
+    const activeOtherUser = activeConversation?.users.find(u => u.id !== authUser?.id);
+    const activeInquiryLabel = activeConversation ? inquiryLabel(activeConversation) : null;
 
     /* ================= UI ================= */
 
@@ -179,10 +209,30 @@ const Mensajes = ({ tenantLayout = false }: MensajesProps) => {
             {/* SIDEBAR */}
             <div className="w-1/4 bg-white border-r flex flex-col">
                 <div className="p-4 border-b flex justify-between items-center">
-                    <h2 className="font-bold text-lg">Chats</h2>
-                    <button onClick={() => { setShowNewChat(true); loadUsers(); }}>
+                    <h2 className="font-bold text-lg">{onlyInquiries ? INQUIRY_COPY.myInquiries : "Chats"}</h2>
+                    <button onClick={() => { setShowNewChat(true); loadUsers(); }} aria-label="Nuevo chat">
                         <Plus />
                     </button>
+                </div>
+
+                {/* HUC-04: every chat, or only the pre-booking inquiries. */}
+                <div className="px-2 pt-2 flex gap-1" role="group" aria-label="Filtrar chats">
+                    {[
+                        { value: false, label: INQUIRY_COPY.allChats },
+                        { value: true, label: INQUIRY_COPY.myInquiries },
+                    ].map(option => (
+                        <button
+                            key={option.label}
+                            type="button"
+                            aria-pressed={onlyInquiries === option.value}
+                            onClick={() => setOnlyInquiries(option.value)}
+                            className={`flex-1 rounded px-2 py-1 text-xs font-semibold ${
+                                onlyInquiries === option.value ? "bg-blue-600 text-white" : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+                            }`}
+                        >
+                            {option.label}
+                        </button>
+                    ))}
                 </div>
 
                 <div className="p-2 border-b">
@@ -198,8 +248,12 @@ const Mensajes = ({ tenantLayout = false }: MensajesProps) => {
                 </div>
 
                 <div className="flex-1 overflow-y-auto">
+                    {onlyInquiries && filteredConversations.length === 0 && (
+                        <p className="px-4 py-6 text-sm text-gray-500">{INQUIRY_COPY.noInquiries}</p>
+                    )}
                     {filteredConversations.map(conv => {
                         const otherUser = conv.users.find(u => u.id !== authUser?.id);
+                        const label = inquiryLabel(conv);
                         return (
                             <div
                                 key={conv.id}
@@ -215,6 +269,9 @@ const Mensajes = ({ tenantLayout = false }: MensajesProps) => {
                                     <p className="font-semibold truncate">
                                         {otherUser?.name} {otherUser?.lastname}
                                     </p>
+                                    {label && (
+                                        <p className="text-xs font-semibold text-purple-700 truncate">{label}</p>
+                                    )}
                                     {conv.last_message && (
                                         <p className="text-sm truncate text-gray-500">
                                             {conv.last_message.sender_id === authUser?.id && "Tú: "}
@@ -242,7 +299,25 @@ const Mensajes = ({ tenantLayout = false }: MensajesProps) => {
                     </div>
                 ) : (
                     <>
-                        <div className="p-4 border-b bg-white font-semibold">Chat</div>
+                        <div className="p-4 border-b bg-white flex items-center justify-between gap-3">
+                            <div className="min-w-0">
+                                <p className="font-semibold truncate m-0">
+                                    {activeOtherUser ? `${activeOtherUser.name} ${activeOtherUser.lastname ?? ""}`.trim() : "Chat"}
+                                </p>
+                                {activeInquiryLabel && (
+                                    <p className="text-xs font-semibold text-purple-700 truncate m-0">{activeInquiryLabel}</p>
+                                )}
+                            </div>
+                            {activeConversation.store_room && (
+                                <button
+                                    type="button"
+                                    onClick={() => navigate(`/leodega/${activeConversation.store_room?.id}`)}
+                                    className="shrink-0 rounded-lg border border-gray-300 px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50"
+                                >
+                                    Ver bodega
+                                </button>
+                            )}
+                        </div>
 
                         <div className="flex-1 overflow-y-auto p-4 space-y-2">
                             {messages.map(msg => (
@@ -255,7 +330,7 @@ const Mensajes = ({ tenantLayout = false }: MensajesProps) => {
                                 >
                                     {msg.file_path && msg.file_type?.startsWith("image/") && (
                                         <img
-                                            src={msg.file_path}
+                                            src={msg.file_url ?? msg.file_path}
                                             alt=""
                                             className="rounded mb-1 max-h-60"
                                         />
@@ -263,8 +338,9 @@ const Mensajes = ({ tenantLayout = false }: MensajesProps) => {
 
                                     {msg.file_path && !msg.file_type?.startsWith("image/") && (
                                         <a
-                                            href={msg.file_path}
+                                            href={msg.file_url ?? msg.file_path}
                                             target="_blank"
+                                            rel="noreferrer"
                                             className="text-blue-700 underline block mb-1"
                                         >
                                             📎 {msg.file_name}

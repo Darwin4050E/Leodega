@@ -54,6 +54,7 @@ const HeaderTendant = () => {
     const navItems = [
         { label: "Catálogo", href: "/storage", path: "/storage" },
         { label: "Mensajes", href: "/arrendatario/mensajes", path: "/arrendatario/mensajes" },
+        { label: "Mis consultas", href: "/arrendatario/consultas", path: "/arrendatario/consultas" },
         { label: "Mis reservas", href: "/arrendatario/mis-reservas", path: "/arrendatario/mis-reservas" },
         // The panel describes an organization, so it only exists while one is the active context.
         ...(activeOrganization !== null

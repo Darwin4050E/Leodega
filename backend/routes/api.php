@@ -28,6 +28,7 @@ use App\Http\Controllers\StoreModerationQueueController;
 use App\Http\Controllers\StorePermitController;
 use App\Http\Controllers\StorePhotoController;
 use App\Http\Controllers\StorePricesController;
+use App\Http\Controllers\StoreRoomInquiryController;
 use App\Http\Controllers\StoreRoomsController;
 use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
@@ -192,6 +193,16 @@ Route::middleware(['auth.api:sanctum', 'role:admin'])->group(function () {
     Route::put('/store_moderation/{id}', [StoreModerationController::class, 'update']);
     Route::delete('/store_moderation/{id}', [StoreModerationController::class, 'destroy']);
 });
+
+// HUC-04: pre-booking inquiries. Client-only (role:tenant), like booking.
+// {id} keeps the int64-safe pattern of the organization routes.
+Route::middleware(['auth.api:sanctum', 'role:tenant'])
+    ->where(['id' => '[1-9][0-9]{0,17}'])
+    ->group(function () {
+        Route::post('/store-rooms/{id}/inquiries', [StoreRoomInquiryController::class, 'store'])
+            ->middleware('throttle:30,1');
+        Route::get('/store-rooms/{id}/inquiry', [StoreRoomInquiryController::class, 'show']);
+    });
 
 Route::middleware('auth.api:sanctum')->group(function () {
     Route::get('/conversations', [ConversationController::class, 'index']);

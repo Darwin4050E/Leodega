@@ -6,6 +6,7 @@ export const NOTIFICATION_TYPE = {
   ORGANIZATION_INVITATION: "organization_invitation",
   ORGANIZATION_INVITATION_ACCEPTED: "organization_invitation_accepted",
   ORGANIZATION_INVITATION_REJECTED: "organization_invitation_rejected",
+  STORE_ROOM_INQUIRY: "store_room_inquiry",
 } as const;
 
 const NOTIFICATION_ROUTES: ReadonlyMap<string, string> = new Map([
@@ -15,6 +16,8 @@ const NOTIFICATION_ROUTES: ReadonlyMap<string, string> = new Map([
   [NOTIFICATION_TYPE.ORGANIZATION_INVITATION, "/mi-cuenta/invitaciones"],
   [NOTIFICATION_TYPE.ORGANIZATION_INVITATION_ACCEPTED, "/organizacion/miembros"],
   [NOTIFICATION_TYPE.ORGANIZATION_INVITATION_REJECTED, "/organizacion/miembros"],
+  // HUC-04: only the manager receives this one; it opens their chat.
+  [NOTIFICATION_TYPE.STORE_ROOM_INQUIRY, "/arrendador/mensajes"],
 ]);
 
 /**

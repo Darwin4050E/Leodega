@@ -29,24 +29,33 @@ class MessageController extends Controller
     {
         Gate::authorize('view', $conversation);
 
+        $file = $request->file('file');
+
         $message = Message::create([
             'conversation_id' => $conversation->id,
             'sender_id' => auth()->id(),
-            'body' => $request->body,
+            'body' => $request->filled('body') ? $request->body : null,
+            'file_path' => $file?->store('messages', 'public'),
+            'file_type' => $file?->getClientMimeType(),
+            'file_name' => $file?->getClientOriginalName(),
         ]);
+
+        $preview = $message->body !== null ? Str::limit($message->body, 50) : 'Te envió un archivo';
 
         $conversation->users
             ->where('id', '!=', auth()->id())
-            ->each(function ($user) use ($conversation, $message) {
+            ->each(function ($user) use ($conversation, $message, $preview) {
                 NotificationService::send(
                     auth()->id(),          // quien envía
                     $user->id,             // quien recibe
                     NotificationType::MESSAGE,
                     'Nuevo mensaje',
-                    Str::limit($message->body, 50),
+                    $preview,
                     [
                         'conversation_id' => $conversation->id,
                         'message_id' => $message->id,
+                        // HUC-04: lets the receiver see which warehouse an inquiry is about.
+                        'store_room_id' => $conversation->store_room_id,
                     ]
                 );
             });

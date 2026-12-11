@@ -4,8 +4,9 @@ export function getMe() {
   return api.get("/me");
 }
 
-export function getConversations() {
-  return api.get("/conversations");
+/** HUC-04: `"inquiry"` keeps only pre-booking inquiries ("Mis consultas"). */
+export function getConversations(type?: "inquiry") {
+  return type ? api.get("/conversations", { params: { type } }) : api.get("/conversations");
 }
 
 export function getMessages(conversationId: number | string) {

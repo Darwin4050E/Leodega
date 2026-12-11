@@ -101,8 +101,8 @@ class OrganizationUserSpendingLimitSchemaTest extends TestCase
         $organization->users()->attach($user->id, ['role' => 'member', 'monthly_limit' => '500.00']);
         $reservation = Reservations::factory()->forOrganization($organization)->create();
 
-        // Step 3: the reservation-events and organization-invitations migrations sit on top of this one.
-        $this->artisan('migrate:rollback', ['--step' => 3])->assertExitCode(0);
+        // Step 4: the reservation-events, organization-invitations and HUC-04 conversations migrations sit on top of this one.
+        $this->artisan('migrate:rollback', ['--step' => 4])->assertExitCode(0);
 
         $this->assertFalse(Schema::hasColumn('organization_user', 'monthly_limit'));
         $this->assertDatabaseHas('organizations', ['id' => $organization->id]);
