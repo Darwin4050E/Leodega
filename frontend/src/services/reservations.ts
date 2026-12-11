@@ -197,6 +197,21 @@ export interface TenantReservation {
    * admin. Authoritative: the web never derives it from `activeOrganization.role`.
    */
   cancel_requires_admin?: boolean;
+  /**
+   * HUC-09: true when the caller booked it, it is finished and has no review
+   * yet. Server-authoritative: the card never derives it from the dates.
+   */
+  can_review?: boolean;
+  /** HUC-09: the review the caller already sent for it, read-only. */
+  review?: ReservationReview | null;
+}
+
+/** HUC-09: a review the client sent for one of their reservations. */
+export interface ReservationReview {
+  id: number;
+  stars: number;
+  comment: string;
+  created_at: string | null;
 }
 
 export function getTenantReservations() {

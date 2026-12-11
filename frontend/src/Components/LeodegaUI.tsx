@@ -20,6 +20,8 @@ import { parseSecurityFeatures, SECURITY_LABELS, type ParsedSecurityFeatures } f
 import { RESERVATION_OVERLAP_MESSAGE, upcomingOccupiedRanges } from "../utils/reservationFlow";
 import DetailStatusScreen from "./DetailStatusScreen";
 import RatingStars from "./RatingStars";
+import StoreRoomReviews from "./StoreRoomReviews";
+import { Star } from "lucide-react";
 import MiniMap from "../Dashboard/Moderacion/MiniMap";
 import AvailabilityCalendar from "./AvailabilityCalendar";
 import PriceBreakdownPanel from "./PriceBreakdownPanel";
@@ -450,6 +452,18 @@ export default function LeodegaUI() {
                   {memberSince && (
                     <p className="text-xs text-gray-500 mt-0.5">Miembro desde {memberSince}</p>
                   )}
+                  {/* HUC-09: the manager's average over all their warehouses. */}
+                  <p className="flex items-center gap-1 text-xs text-gray-600 mt-0.5" data-testid="landlord-rating">
+                    {(data.landlord?.rating_count ?? 0) > 0 ? (
+                      <>
+                        <Star className="w-3.5 h-3.5 fill-current text-[#FFA500]" aria-hidden="true" />
+                        {(data.landlord?.rating_avg ?? 0).toFixed(1)} ·{" "}
+                        {data.landlord?.rating_count === 1 ? "1 reseña" : `${data.landlord?.rating_count} reseñas`}
+                      </>
+                    ) : (
+                      "Sin reseñas todavía"
+                    )}
+                  </p>
                 </div>
                 {!canInquire && !isOwner && (
                   <button onClick={handleContactar}
@@ -474,6 +488,9 @@ export default function LeodegaUI() {
               <h3 className="font-semibold text-gray-900 mb-4">Disponibilidad</h3>
               <AvailabilityCalendar reservedRanges={reservedRanges} loading={loadingRanges} />
             </div>
+
+            {/* HUC-09 S1: public reviews of this warehouse. */}
+            <StoreRoomReviews reviews={data.reviews ?? []} total={data.rating_count} />
 
           </div>
 

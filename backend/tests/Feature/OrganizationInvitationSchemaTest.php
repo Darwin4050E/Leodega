@@ -168,8 +168,8 @@ class OrganizationInvitationSchemaTest extends TestCase
 
         $this->assertTrue(Schema::hasTable('organization_invitations'));
 
-        // Step 4: the HUE-03 organization-member-removals, HUC-04 conversations store_room_id and HUC-06 conversations reservation_id migrations sit on top of this one.
-        $this->artisan('migrate:rollback', ['--step' => 4])->assertExitCode(0);
+        // Step 5: the HUE-03 organization-member-removals, HUC-04 and HUC-06 conversations and HUC-09 ratings migrations sit on top of this one.
+        $this->artisan('migrate:rollback', ['--step' => 5])->assertExitCode(0);
 
         $this->assertFalse(Schema::hasTable('organization_invitations'));
         $this->assertDatabaseHas('organizations', ['id' => $organization->id]);

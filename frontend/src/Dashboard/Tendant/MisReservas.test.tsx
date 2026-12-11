@@ -417,6 +417,33 @@ describe('MisReservas refetch on active context change (OR-W4/OR-WS9/OR-WS10)', 
     expect(screen.queryByTestId('review-modal')).not.toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('¡Gracias por tu reseña!');
   });
+
+  // HUC-09 S3: after reviewing, the list reloads and the card offers "Ver mi reseña".
+  it('reloads after a review so the card shows the sent review read-only', async () => {
+    mockGetTenantReservations.mockResolvedValueOnce({
+      data: [reservation({ id: 8, end_date: '2020-01-01', can_review: true, review: null })],
+    });
+    render(<MisReservas />);
+    fireEvent.click(await screen.findByRole('button', { name: /Finalizadas/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Dejar reseña/ }));
+
+    mockGetTenantReservations.mockResolvedValueOnce({
+      data: [
+        reservation({
+          id: 8,
+          end_date: '2020-01-01',
+          can_review: false,
+          review: { id: 1, stars: 4, comment: 'Muy buena bodega', created_at: null },
+        }),
+      ],
+    });
+    fireEvent.click(screen.getByText('reviewed'));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Ver mi reseña' }));
+    expect(screen.getByRole('dialog', { name: 'Mi reseña' })).toHaveTextContent('Muy buena bodega');
+    expect(screen.queryByRole('button', { name: /Dejar reseña/ })).not.toBeInTheDocument();
+    expect(mockGetTenantReservations).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe('MisReservas chat with the manager (HUC-06)', () => {

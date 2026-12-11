@@ -72,3 +72,9 @@ describe('resolveNotificationLink (HUG-01 S1)', () => {
     expect(resolveNotificationLink('unknown_type', { conversation_id: 12 })).toBeNull();
   });
 });
+
+describe('rating_received (HUC-09)', () => {
+  it('takes the manager to their warehouses', () => {
+    expect(resolveNotificationRoute(NOTIFICATION_TYPE.RATING_RECEIVED)).toBe('/arrendador/bodegas');
+  });
+});

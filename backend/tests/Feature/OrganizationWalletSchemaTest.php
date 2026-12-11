@@ -156,11 +156,11 @@ class OrganizationWalletSchemaTest extends TestCase
 
     public function test_rolling_back_the_three_migrations_keeps_organizations_and_reservations()
     {
-        // Step 9: the reservation-events, member-spending-limit, organization-invitations, HUE-03 member-removals, HUC-04 and HUC-06 conversations migrations sit on top of the three wallet ones.
+        // Step 10: the reservation-events, member-spending-limit, organization-invitations, HUE-03 member-removals, HUC-04 and HUC-06 conversations and HUC-09 ratings migrations sit on top of the three wallet ones.
         $organization = Organization::factory()->create();
         $reservation = Reservations::factory()->forOrganization($organization)->create();
 
-        $this->artisan('migrate:rollback', ['--step' => 9])->assertExitCode(0);
+        $this->artisan('migrate:rollback', ['--step' => 10])->assertExitCode(0);
 
         $this->assertFalse(Schema::hasTable('organization_wallet_movements'));
         $this->assertFalse(Schema::hasColumn('organizations', 'wallet_balance'));
