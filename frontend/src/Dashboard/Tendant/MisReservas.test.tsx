@@ -9,6 +9,11 @@ vi.mock('../../services/reservations', () => ({
   getTenantReservations: mockGetTenantReservations,
 }));
 
+const mockOpenReservationChat = vi.hoisted(() => vi.fn());
+vi.mock('../../services/reservationChat', () => ({
+  openReservationChat: mockOpenReservationChat,
+}));
+
 const PERSONAL_CONTEXT = { context: { kind: 'personal' } };
 
 vi.mock('react-router-dom', () => ({
@@ -411,5 +416,62 @@ describe('MisReservas refetch on active context change (OR-W4/OR-WS9/OR-WS10)', 
 
     expect(screen.queryByTestId('review-modal')).not.toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('¡Gracias por tu reseña!');
+  });
+
+  // HUC-09 S3: after reviewing, the list reloads and the card offers "Ver mi reseña".
+  it('reloads after a review so the card shows the sent review read-only', async () => {
+    mockGetTenantReservations.mockResolvedValueOnce({
+      data: [reservation({ id: 8, end_date: '2020-01-01', can_review: true, review: null })],
+    });
+    render(<MisReservas />);
+    fireEvent.click(await screen.findByRole('button', { name: /Finalizadas/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Dejar reseña/ }));
+
+    mockGetTenantReservations.mockResolvedValueOnce({
+      data: [
+        reservation({
+          id: 8,
+          end_date: '2020-01-01',
+          can_review: false,
+          review: { id: 1, stars: 4, comment: 'Muy buena bodega', created_at: null },
+        }),
+      ],
+    });
+    fireEvent.click(screen.getByText('reviewed'));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Ver mi reseña' }));
+    expect(screen.getByRole('dialog', { name: 'Mi reseña' })).toHaveTextContent('Muy buena bodega');
+    expect(screen.queryByRole('button', { name: /Dejar reseña/ })).not.toBeInTheDocument();
+    expect(mockGetTenantReservations).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('MisReservas chat with the manager (HUC-06)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockUseActiveContext.mockReturnValue(PERSONAL_CONTEXT);
+    mockGetTenantReservations.mockResolvedValue({ data: [reservation()] });
+  });
+
+  it('opens the reservation thread and shows it in the tenant inbox', async () => {
+    mockOpenReservationChat.mockResolvedValue({ data: { conversation_id: 55, chat_open: true, closed_message: null } });
+    render(<MisReservas />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Chat con el gestor' }));
+
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/arrendatario/mensajes?conversationId=55'));
+    expect(mockOpenReservationChat).toHaveBeenCalledWith(1);
+  });
+
+  it('shows the server message when the chat cannot be opened', async () => {
+    mockOpenReservationChat.mockRejectedValue({
+      response: { status: 403, data: { message: 'No tienes acceso al chat de esta reserva' } },
+    });
+    render(<MisReservas />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Chat con el gestor' }));
+
+    expect(await screen.findByRole('status')).toHaveTextContent('No tienes acceso al chat de esta reserva');
+    expect(mockNavigate).not.toHaveBeenCalled();
   });
 });

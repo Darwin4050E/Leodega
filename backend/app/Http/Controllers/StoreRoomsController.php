@@ -9,9 +9,9 @@ use App\Http\Resources\StoreRoomDetailResource;
 use App\Models\Landlords;
 use App\Models\StoreRooms;
 use App\Services\ModerationDecision;
-use App\Services\StoreModerationService;
 use App\Services\RatingsService;
 use App\Services\ReservationPricingService;
+use App\Services\StoreModerationService;
 use App\Services\StoreRoomDeletionService;
 use App\Services\StoreRoomService;
 use Carbon\Carbon;
@@ -446,7 +446,12 @@ class StoreRoomsController extends ApiController
 
         $ratingSummary = $ratingsService->summaryFor($room->id);
 
-        return response()->json((new StoreRoomDetailResource($room, $ratingSummary))->resolve(), 200);
+        return response()->json((new StoreRoomDetailResource(
+            $room,
+            $ratingSummary,
+            $ratingsService->latestFor($room->id),
+            $ratingsService->summaryForLandlord($room->landlord_id),
+        ))->resolve(), 200);
     }
 
     /**

@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { FileText, ImageOff, Lock, MapPin, MessageCircle, Star, X } from "lucide-react";
+import { FileText, ImageOff, Lock, MapPin, MessageCircle, MessagesSquare, Star, X } from "lucide-react";
 
+import { RESERVATION_CHAT_COPY } from "../../utils/reservationChat";
 import { formatReservationCode } from "../../utils/reservationCode";
 import { formatUSD } from "../../utils/money";
 import { deriveTenantTab } from "../../utils/reservationVigencia";
@@ -16,10 +17,22 @@ interface ReservationCardProps {
   reservation: TenantReservation;
   onCancelClick: (reservation: TenantReservation) => void;
   onReceiptClick: (reservation: TenantReservation) => void;
-  /** "Dejar reseña" shows on finished reservations when provided. */
+  /**
+   * "Dejar reseña" shows when provided and the server says it can be rated
+   * (HUC-09: finished, booked by the caller, not rated yet).
+   */
   onReviewClick?: (reservation: TenantReservation) => void;
+  /** HUC-09 S3: "Ver mi reseña" shows when provided and a review was sent. */
+  onViewReviewClick?: (reservation: TenantReservation) => void;
   /** "Reportar un problema" shows on non-canceled reservations when provided. */
   onReportClick?: (reservation: TenantReservation) => void;
+  /**
+   * HUC-06: "Chat con el gestor" shows on every reservation when provided; the
+   * server decides whether the thread is writable or read-only history.
+   */
+  onChatClick?: (reservation: TenantReservation) => void;
+  /** HUC-06: true while that reservation's chat is being opened. */
+  chatOpening?: boolean;
 }
 
 const ADMIN_ONLY_TOOLTIP = "Solo el administrador puede cancelar reservas de la organización";
@@ -41,7 +54,10 @@ const ReservationCard = ({
   onCancelClick,
   onReceiptClick,
   onReviewClick,
+  onViewReviewClick,
   onReportClick,
+  onChatClick,
+  chatOpening = false,
 }: ReservationCardProps) => {
   const [tooltipOpen, setTooltipOpen] = useState(false);
   const tab = deriveTenantTab(reservation);
@@ -59,8 +75,13 @@ const ReservationCard = ({
   const showCancelButton = reservation.can_be_cancelled && (isOrgRow || isCreatorOrPersonal);
   const showDisabledCancel = isOrgRow && reservation.cancel_requires_admin === true;
   const showReceiptButton = Boolean(reservation.receipt) && isCreatorOrPersonal;
-  const showReviewButton = Boolean(onReviewClick) && tab === "finalizada";
+  // HUC-09: the server flag decides; an older payload without it falls back
+  // to "finished and not reviewed".
+  const canReview = reservation.can_review ?? (tab === "finalizada" && !reservation.review);
+  const showReviewButton = Boolean(onReviewClick) && canReview;
+  const showViewReviewButton = Boolean(onViewReviewClick) && Boolean(reservation.review);
   const showReportButton = Boolean(onReportClick) && tab !== "cancelada";
+  const showChatButton = Boolean(onChatClick);
   const tooltipId = `cancel-tooltip-${reservation.id}`;
 
   return (
@@ -136,9 +157,20 @@ const ReservationCard = ({
           </div>
         </div>
       </div>
-      {(showReceiptButton || showCancelButton || showDisabledCancel || showReviewButton || showReportButton) && (
+      {(showChatButton || showReceiptButton || showCancelButton || showDisabledCancel || showReviewButton || showViewReviewButton || showReportButton) && (
         <div className="px-4 pb-4">
           <div className="border-t border-gray-100 pt-3.5 flex gap-2.5 flex-wrap">
+            {showChatButton && (
+              <button
+                type="button"
+                onClick={() => onChatClick?.(reservation)}
+                disabled={chatOpening}
+                className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#7551E9] text-white rounded-lg text-sm font-semibold disabled:opacity-60"
+              >
+                <MessagesSquare size={14} color="#FFFFFF" />
+                {chatOpening ? RESERVATION_CHAT_COPY.opening : RESERVATION_CHAT_COPY.openAsClient}
+              </button>
+            )}
             {showReceiptButton && (
               <button
                 onClick={() => onReceiptClick(reservation)}
@@ -192,6 +224,16 @@ const ReservationCard = ({
               >
                 <Star size={14} color="#7551E9" />
                 Dejar reseña
+              </button>
+            )}
+            {showViewReviewButton && (
+              <button
+                type="button"
+                onClick={() => onViewReviewClick?.(reservation)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 bg-white text-gray-700 border border-gray-300 rounded-lg text-sm font-semibold"
+              >
+                <Star size={14} color="#FFA500" className="fill-current text-[#FFA500]" />
+                Ver mi reseña
               </button>
             )}
             {showReportButton && (

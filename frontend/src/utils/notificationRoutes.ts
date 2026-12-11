@@ -6,6 +6,8 @@ export const NOTIFICATION_TYPE = {
   ORGANIZATION_INVITATION: "organization_invitation",
   ORGANIZATION_INVITATION_ACCEPTED: "organization_invitation_accepted",
   ORGANIZATION_INVITATION_REJECTED: "organization_invitation_rejected",
+  STORE_ROOM_INQUIRY: "store_room_inquiry",
+  RATING_RECEIVED: "rating_received",
 } as const;
 
 const NOTIFICATION_ROUTES: ReadonlyMap<string, string> = new Map([
@@ -15,6 +17,10 @@ const NOTIFICATION_ROUTES: ReadonlyMap<string, string> = new Map([
   [NOTIFICATION_TYPE.ORGANIZATION_INVITATION, "/mi-cuenta/invitaciones"],
   [NOTIFICATION_TYPE.ORGANIZATION_INVITATION_ACCEPTED, "/organizacion/miembros"],
   [NOTIFICATION_TYPE.ORGANIZATION_INVITATION_REJECTED, "/organizacion/miembros"],
+  // HUC-04: only the manager receives this one; it opens their chat.
+  [NOTIFICATION_TYPE.STORE_ROOM_INQUIRY, "/arrendador/mensajes"],
+  // HUC-09: the manager's warehouses, where the average shows.
+  [NOTIFICATION_TYPE.RATING_RECEIVED, "/arrendador/bodegas"],
 ]);
 
 /**
@@ -24,4 +30,22 @@ const NOTIFICATION_ROUTES: ReadonlyMap<string, string> = new Map([
  */
 export function resolveNotificationRoute(type: string): string | null {
   return NOTIFICATION_ROUTES.get(type) ?? null;
+}
+
+/**
+ * HUG-01 S1: like resolveNotificationRoute, but an inquiry notification opens
+ * its own thread. The page still comes from the type alone; the payload can
+ * only add a positive integer `conversationId`, so it never picks the route.
+ */
+export function resolveNotificationLink(
+  type: string,
+  data?: Record<string, unknown> | null,
+): string | null {
+  const path = resolveNotificationRoute(type);
+  if (path === null || type !== NOTIFICATION_TYPE.STORE_ROOM_INQUIRY) return path;
+
+  const id = data?.conversation_id;
+  return typeof id === "number" && Number.isSafeInteger(id) && id > 0
+    ? `${path}?conversationId=${id}`
+    : path;
 }

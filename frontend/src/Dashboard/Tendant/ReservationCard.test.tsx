@@ -489,3 +489,75 @@ describe('ReservationCard', () => {
     });
   });
 });
+
+describe('ReservationCard chat (HUC-06)', () => {
+  it('shows "Chat con el gestor" when a chat handler is given, on any reservation', () => {
+    const onChatClick = vi.fn();
+    const r = reservation({ status: 'canceled', can_be_cancelled: false });
+    render(<ReservationCard reservation={r} onCancelClick={vi.fn()} onReceiptClick={vi.fn()} onChatClick={onChatClick} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Chat con el gestor' }));
+
+    expect(onChatClick).toHaveBeenCalledWith(r);
+  });
+
+  it('hides the chat button without a handler', () => {
+    render(<ReservationCard reservation={reservation()} onCancelClick={vi.fn()} onReceiptClick={vi.fn()} />);
+
+    expect(screen.queryByRole('button', { name: 'Chat con el gestor' })).not.toBeInTheDocument();
+  });
+
+  it('shows the opening state and blocks a second click', () => {
+    render(
+      <ReservationCard reservation={reservation()} onCancelClick={vi.fn()} onReceiptClick={vi.fn()} onChatClick={vi.fn()} chatOpening />
+    );
+
+    expect(screen.getByRole('button', { name: 'Abriendo chat…' })).toBeDisabled();
+  });
+});
+
+describe('ReservationCard reviews (HUC-09)', () => {
+  const finished = { status: 'confirmed', start_date: '2020-01-01', end_date: '2020-02-01', can_be_cancelled: false };
+
+  it('S1: shows "Dejar reseña" when the server says it can be rated', () => {
+    const onReviewClick = vi.fn();
+    const r = reservation({ ...finished, can_review: true, review: null });
+    render(<ReservationCard reservation={r} onCancelClick={vi.fn()} onReceiptClick={vi.fn()} onReviewClick={onReviewClick} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Dejar reseña' }));
+
+    expect(onReviewClick).toHaveBeenCalledWith(r);
+  });
+
+  it('S2: hides "Dejar reseña" when the server says it cannot be rated, even if finished', () => {
+    render(
+      <ReservationCard
+        reservation={reservation({ ...finished, can_review: false, review: null })}
+        onCancelClick={vi.fn()}
+        onReceiptClick={vi.fn()}
+        onReviewClick={vi.fn()}
+      />
+    );
+
+    expect(screen.queryByRole('button', { name: 'Dejar reseña' })).not.toBeInTheDocument();
+  });
+
+  it('S3: a reviewed reservation offers "Ver mi reseña" instead of a second review', () => {
+    const onViewReviewClick = vi.fn();
+    const review = { id: 3, stars: 4, comment: 'Muy buena bodega', created_at: '2026-02-03T10:00:00Z' };
+    const r = reservation({ ...finished, can_review: false, review });
+    render(
+      <ReservationCard
+        reservation={r}
+        onCancelClick={vi.fn()}
+        onReceiptClick={vi.fn()}
+        onReviewClick={vi.fn()}
+        onViewReviewClick={onViewReviewClick}
+      />
+    );
+
+    expect(screen.queryByRole('button', { name: 'Dejar reseña' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Ver mi reseña' }));
+    expect(onViewReviewClick).toHaveBeenCalledWith(r);
+  });
+});

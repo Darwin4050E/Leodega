@@ -21,6 +21,19 @@ class Message extends Model
     use HasFactory;
 
     /**
+     * Public URL of the attachment, built like the warehouse photos
+     * (asset('storage/...')). `file_path` stays the relative disk path.
+     *
+     * @var list<string>
+     */
+    protected $appends = ['file_url'];
+
+    public function getFileUrlAttribute(): ?string
+    {
+        return $this->file_path ? asset('storage/'.$this->file_path) : null;
+    }
+
+    /**
      * @return BelongsTo<User, $this>
      */
     public function sender(): BelongsTo

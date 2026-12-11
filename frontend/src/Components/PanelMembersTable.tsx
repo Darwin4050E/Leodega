@@ -12,6 +12,8 @@ interface PanelMembersTableProps {
   members: PanelMember[] | null;
   isAdmin: boolean;
   onRetry: () => void;
+  /** HUE-03: when given (admin only), member rows get a "Remover" action. */
+  onRemove?: (member: PanelMember) => void;
 }
 
 const HEADER_CELL_CLASS = "px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-gray-500 whitespace-nowrap";
@@ -100,13 +102,38 @@ const SpendCells = ({ limit, spent }: { limit: string | null; spent: string }) =
   );
 };
 
-const MemberRow = ({ member }: { member: PanelMember }) => (
+// Only plain members can be removed, and never the caller's own row: the
+// server refuses both cases anyway (422), the button just does not offer them.
+function canBeRemoved(member: PanelMember): boolean {
+  return member.role === "member" && !member.is_self;
+}
+
+interface MemberRowProps {
+  member: PanelMember;
+  onRemove?: (member: PanelMember) => void;
+}
+
+const MemberRow = ({ member, onRemove }: MemberRowProps) => (
   <tr className="border-t border-gray-100">
     <NameCell member={member} />
     {member.monthly_limit !== undefined && member.spent !== undefined ? (
       <SpendCells limit={member.monthly_limit} spent={member.spent} />
     ) : (
       <td colSpan={2} />
+    )}
+    {onRemove !== undefined && (
+      <td className="px-4 py-3.5 text-right whitespace-nowrap">
+        {canBeRemoved(member) && (
+          <button
+            type="button"
+            onClick={() => onRemove(member)}
+            aria-label={PANEL_COPY.removeMemberAria(member.name)}
+            className="rounded-lg border border-red-200 bg-white px-3 py-1.5 text-sm font-semibold text-red-600 hover:bg-red-50"
+          >
+            {PANEL_COPY.removeMember}
+          </button>
+        )}
+      </td>
     )}
   </tr>
 );
@@ -115,10 +142,12 @@ const MemberRow = ({ member }: { member: PanelMember }) => (
  * Members of the active organization (hue-03 PAN-W7). It renders exactly the
  * keys the server sent: email, limit and consumed are absent for the rows a
  * member may not see, and an absent key leaves its cell empty rather than a
- * dash or a zero. Read-only: the links only navigate to the pages that edit.
+ * dash or a zero. The links navigate to the pages that edit; the only action
+ * here is removing a member (HUE-03), offered to the admin only.
  */
-const PanelMembersTable = ({ status, members, isAdmin, onRetry }: PanelMembersTableProps) => {
+const PanelMembersTable = ({ status, members, isAdmin, onRetry, onRemove }: PanelMembersTableProps) => {
   const headingId = useId();
+  const removeAction = isAdmin ? onRemove : undefined;
 
   if (status === PANEL_STATUS.IDLE || status === PANEL_STATUS.FORBIDDEN) return null;
 
@@ -180,11 +209,16 @@ const PanelMembersTable = ({ status, members, isAdmin, onRetry }: PanelMembersTa
                 <th scope="col" className={HEADER_CELL_CLASS}>
                   {PANEL_COPY.spentColumn}
                 </th>
+                {removeAction !== undefined && (
+                  <th scope="col" className={HEADER_CELL_CLASS}>
+                    <span className="sr-only">{PANEL_COPY.actionsColumn}</span>
+                  </th>
+                )}
               </tr>
             </thead>
             <tbody>
               {members.map((member) => (
-                <MemberRow key={member.user_id} member={member} />
+                <MemberRow key={member.user_id} member={member} onRemove={removeAction} />
               ))}
             </tbody>
           </table>

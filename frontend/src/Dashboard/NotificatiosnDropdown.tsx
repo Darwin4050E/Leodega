@@ -8,7 +8,7 @@ import {
 } from "../services/notifications";
 import { formatUSD } from "../utils/money";
 import { organizationIdentityLine } from "../utils/organization";
-import { resolveNotificationRoute } from "../utils/notificationRoutes";
+import { resolveNotificationLink } from "../utils/notificationRoutes";
 import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 
 interface NotificationsDropdownProps {
@@ -36,7 +36,7 @@ const NotificationsDropdown = ({ onClose, onUnreadChange }: NotificationsDropdow
         }
 
         // REDIRIGIR según tipo
-        const path = resolveNotificationRoute(n.type);
+        const path = resolveNotificationLink(n.type, n.data);
         if (path !== null) {
             onClose?.();
             navigate(path);

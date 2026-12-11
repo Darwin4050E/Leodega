@@ -12,6 +12,9 @@ import ReservationCard from "./ReservationCard";
 import CancelarReservaTenantModal from "./CancelarReservaTenantModal";
 import ComprobanteReservaModal from "./ComprobanteReservaModal";
 import DejarResenaModal from "./DejarResenaModal";
+import MiResenaModal from "./MiResenaModal";
+import { openReservationChat } from "../../services/reservationChat";
+import { RESERVATION_CHAT_COPY, reservationChatPath } from "../../utils/reservationChat";
 
 const TOAST_DURATION_MS = 5000;
 
@@ -133,10 +136,30 @@ const MisReservas = () => {
   const handleReviewed = () => {
     setReviewingReservation(null);
     setToast("¡Gracias por tu reseña!");
+    // HUC-09 S3: the card switches from "Dejar reseña" to "Ver mi reseña".
+    load();
   };
+
+  // HUC-09 S3: the review already sent, read-only.
+  const [viewingReview, setViewingReview] = useState<TenantReservation | null>(null);
 
   // /reportIncident/:id takes the storeroom id, same as the detail page's "Reportar".
   const handleReport = (r: TenantReservation) => navigate(`/reportIncident/${r.store_room_id}`);
+
+  // HUC-06: opens (or creates) the reservation thread, then shows it.
+  const [openingChatId, setOpeningChatId] = useState<number | null>(null);
+  const handleChat = async (r: TenantReservation) => {
+    if (openingChatId !== null) return;
+    setOpeningChatId(r.id);
+    try {
+      const { data } = await openReservationChat(r.id);
+      navigate(reservationChatPath("tenant", data.conversation_id));
+    } catch (error: unknown) {
+      setToast(asApiError(error).response?.data?.message ?? RESERVATION_CHAT_COPY.openError);
+    } finally {
+      setOpeningChatId(null);
+    }
+  };
 
   return (
     <>
@@ -210,7 +233,10 @@ const MisReservas = () => {
                 onCancelClick={setCancelingReservation}
                 onReceiptClick={setReceiptReservation}
                 onReviewClick={setReviewingReservation}
+                onViewReviewClick={setViewingReview}
                 onReportClick={handleReport}
+                onChatClick={handleChat}
+                chatOpening={openingChatId === r.id}
               />
             ))}
           </div>
@@ -240,6 +266,14 @@ const MisReservas = () => {
           reservation={reviewingReservation}
           onClose={() => setReviewingReservation(null)}
           onReviewed={handleReviewed}
+        />
+      )}
+
+      {viewingReview?.review && (
+        <MiResenaModal
+          reservation={viewingReview}
+          review={viewingReview.review}
+          onClose={() => setViewingReview(null)}
         />
       )}
 

@@ -22,4 +22,7 @@ enum NotificationType: string
     case ORGANIZATION_INVITATION = 'organization_invitation';
     case ORGANIZATION_INVITATION_ACCEPTED = 'organization_invitation_accepted';
     case ORGANIZATION_INVITATION_REJECTED = 'organization_invitation_rejected';
+    case ORGANIZATION_MEMBER_REMOVED = 'organization_member_removed';
+    case STORE_ROOM_INQUIRY = 'store_room_inquiry';
+    case RATING_RECEIVED = 'rating_received';
 }

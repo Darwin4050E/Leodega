@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { NOTIFICATION_TYPE, resolveNotificationRoute } from './notificationRoutes';
+import { NOTIFICATION_TYPE, resolveNotificationLink, resolveNotificationRoute } from './notificationRoutes';
 
 describe('resolveNotificationRoute', () => {
   it.each([
@@ -44,5 +44,37 @@ describe('NOTIFICATION_TYPE', () => {
     expect(NOTIFICATION_TYPE.ORGANIZATION_INVITATION).toBe('organization_invitation');
     expect(NOTIFICATION_TYPE.ORGANIZATION_INVITATION_ACCEPTED).toBe('organization_invitation_accepted');
     expect(NOTIFICATION_TYPE.ORGANIZATION_INVITATION_REJECTED).toBe('organization_invitation_rejected');
+  });
+});
+
+describe('resolveNotificationLink (HUG-01 S1)', () => {
+  it('opens the inquiry thread straight from the notification', () => {
+    expect(resolveNotificationLink(NOTIFICATION_TYPE.STORE_ROOM_INQUIRY, { conversation_id: 12, store_room_id: 7 }))
+      .toBe('/arrendador/mensajes?conversationId=12');
+  });
+
+  it.each([
+    [undefined],
+    [null],
+    [{}],
+    [{ conversation_id: '12' }],
+    [{ conversation_id: 0 }],
+    [{ conversation_id: -3 }],
+    [{ conversation_id: 1.5 }],
+    [{ conversation_id: '//evil.example' }],
+  ])('falls back to the plain inbox for an unusable payload %j', (data) => {
+    expect(resolveNotificationLink(NOTIFICATION_TYPE.STORE_ROOM_INQUIRY, data as Record<string, unknown> | null | undefined))
+      .toBe('/arrendador/mensajes');
+  });
+
+  it('never lets the payload change the page of another type', () => {
+    expect(resolveNotificationLink(NOTIFICATION_TYPE.STORE_REPORTED, { conversation_id: 12 })).toBe('/admin/solicitudes');
+    expect(resolveNotificationLink('unknown_type', { conversation_id: 12 })).toBeNull();
+  });
+});
+
+describe('rating_received (HUC-09)', () => {
+  it('takes the manager to their warehouses', () => {
+    expect(resolveNotificationRoute(NOTIFICATION_TYPE.RATING_RECEIVED)).toBe('/arrendador/bodegas');
   });
 });

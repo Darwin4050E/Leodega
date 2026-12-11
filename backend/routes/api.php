@@ -18,6 +18,7 @@ use App\Http\Controllers\PaymentsController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\RatingsController;
 use App\Http\Controllers\ReportsController;
+use App\Http\Controllers\ReservationChatController;
 use App\Http\Controllers\ReservationsController;
 use App\Http\Controllers\SecurityController;
 use App\Http\Controllers\SessionController;
@@ -28,6 +29,7 @@ use App\Http\Controllers\StoreModerationQueueController;
 use App\Http\Controllers\StorePermitController;
 use App\Http\Controllers\StorePhotoController;
 use App\Http\Controllers\StorePricesController;
+use App\Http\Controllers\StoreRoomInquiryController;
 use App\Http\Controllers\StoreRoomsController;
 use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
@@ -193,6 +195,24 @@ Route::middleware(['auth.api:sanctum', 'role:admin'])->group(function () {
     Route::delete('/store_moderation/{id}', [StoreModerationController::class, 'destroy']);
 });
 
+// HUC-04: pre-booking inquiries. Client-only (role:tenant), like booking.
+// {id} keeps the int64-safe pattern of the organization routes.
+Route::middleware(['auth.api:sanctum', 'role:tenant'])
+    ->where(['id' => '[1-9][0-9]{0,17}'])
+    ->group(function () {
+        Route::post('/store-rooms/{id}/inquiries', [StoreRoomInquiryController::class, 'store'])
+            ->middleware('throttle:30,1');
+        Route::get('/store-rooms/{id}/inquiry', [StoreRoomInquiryController::class, 'show']);
+    });
+
+// HUC-06 / HUG-03: the chat of a reservation, for the client side and the
+// manager. Who may enter is decided per reservation by ReservationChatService.
+Route::middleware(['auth.api:sanctum', 'role:tenant,landlord'])
+    ->where(['id' => '[1-9][0-9]{0,17}'])
+    ->group(function () {
+        Route::post('/reservations/{id}/chat', [ReservationChatController::class, 'open']);
+    });
+
 Route::middleware('auth.api:sanctum')->group(function () {
     Route::get('/conversations', [ConversationController::class, 'index']);
     Route::post('/conversations', [ConversationController::class, 'store']);
@@ -275,6 +295,15 @@ Route::middleware(['auth.api:sanctum', 'role:tenant'])
         Route::get('/organizations/{organization}/panel/members', [OrganizationPanelController::class, 'members']);
         Route::get('/organizations/{organization}/panel/reservations', [OrganizationPanelController::class, 'reservations']);
         Route::get('/organizations/{organization}/panel/history', [OrganizationPanelController::class, 'history']);
+    });
+
+// HUE-03 (escenario 2): the organization administrator removes a member.
+// Path-addressed like the panel routes above (no `org.context`); the admin
+// gate lives in the controller. {user} keeps the same int64-safe pattern.
+Route::middleware(['auth.api:sanctum', 'role:tenant'])
+    ->where(['organization' => '[1-9][0-9]{0,17}', 'user' => '[1-9][0-9]{0,17}'])
+    ->group(function () {
+        Route::delete('/organizations/{organization}/members/{user}', [OrganizationPanelController::class, 'removeMember']);
     });
 
 // huc-14 INV-15: the invitee side of an invitation is personal, not organization

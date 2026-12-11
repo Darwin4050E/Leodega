@@ -20,12 +20,16 @@ import { parseSecurityFeatures, SECURITY_LABELS, type ParsedSecurityFeatures } f
 import { RESERVATION_OVERLAP_MESSAGE, upcomingOccupiedRanges } from "../utils/reservationFlow";
 import DetailStatusScreen from "./DetailStatusScreen";
 import RatingStars from "./RatingStars";
+import StoreRoomReviews from "./StoreRoomReviews";
+import { Star } from "lucide-react";
 import MiniMap from "../Dashboard/Moderacion/MiniMap";
 import AvailabilityCalendar from "./AvailabilityCalendar";
 import PriceBreakdownPanel from "./PriceBreakdownPanel";
 import BookingStepHeader, { type BookingStep } from "./BookingStepHeader";
 import BookingCheckout from "./BookingCheckout";
 import BookingReceipt from "./BookingReceipt";
+import StoreRoomInquiry from "./StoreRoomInquiry";
+import { INQUIRY_LOGIN_REASON, INQUIRY_OPEN_PARAM, inquiryThreadPath } from "../utils/inquiryCopy";
 
 const DETAIL_STATUS = {
   LOADING: "loading",
@@ -250,6 +254,17 @@ export default function LeodegaUI() {
   // are the primary audience and must always see it too.
   const isOwner = Boolean(user?.id && data.landlord?.user_id === user.id);
 
+  // HUC-04: visitors and clients ask the manager through a pre-booking
+  // inquiry tied to this warehouse. A landlord browsing another landlord's
+  // room (or an admin) keeps the general "Contactar" chat; the owner gets
+  // neither, there is nobody to ask.
+  const canInquire = role === null || role === "tenant";
+  const reopenInquiry = new URLSearchParams(location.search ?? "").get(INQUIRY_OPEN_PARAM) === "1";
+  const goToLoginForInquiry = () =>
+    navigate("/login", {
+      state: { from: `${location.pathname}?${INQUIRY_OPEN_PARAM}=1`, reason: INQUIRY_LOGIN_REASON },
+    });
+
   // Opens the chat with this manager: Mensajes starts the conversation from
   // ?userId. A landlord browsing another landlord's room keeps the landlord
   // chat route, since the tenant route is not available to that role.
@@ -437,12 +452,35 @@ export default function LeodegaUI() {
                   {memberSince && (
                     <p className="text-xs text-gray-500 mt-0.5">Miembro desde {memberSince}</p>
                   )}
+                  {/* HUC-09: the manager's average over all their warehouses. */}
+                  <p className="flex items-center gap-1 text-xs text-gray-600 mt-0.5" data-testid="landlord-rating">
+                    {(data.landlord?.rating_count ?? 0) > 0 ? (
+                      <>
+                        <Star className="w-3.5 h-3.5 fill-current text-[#FFA500]" aria-hidden="true" />
+                        {(data.landlord?.rating_avg ?? 0).toFixed(1)} ·{" "}
+                        {data.landlord?.rating_count === 1 ? "1 reseña" : `${data.landlord?.rating_count} reseñas`}
+                      </>
+                    ) : (
+                      "Sin reseñas todavía"
+                    )}
+                  </p>
                 </div>
-                <button onClick={handleContactar}
-                  className="px-4 py-2 bg-white text-purple-700 border border-purple-600 rounded-lg text-sm font-semibold hover:bg-purple-50 shrink-0">
-                  Contactar
-                </button>
+                {!canInquire && !isOwner && (
+                  <button onClick={handleContactar}
+                    className="px-4 py-2 bg-white text-purple-700 border border-purple-600 rounded-lg text-sm font-semibold hover:bg-purple-50 shrink-0">
+                    Contactar
+                  </button>
+                )}
               </div>
+              {canInquire && id && (
+                <StoreRoomInquiry
+                  storeRoomId={id}
+                  isAuthenticated={user !== null && user !== undefined}
+                  autoOpen={reopenInquiry}
+                  onRequireLogin={goToLoginForInquiry}
+                  onOpenThread={(conversationId) => navigate(inquiryThreadPath(conversationId))}
+                />
+              )}
             </div>
 
             {/* Disponibilidad */}
@@ -450,6 +488,9 @@ export default function LeodegaUI() {
               <h3 className="font-semibold text-gray-900 mb-4">Disponibilidad</h3>
               <AvailabilityCalendar reservedRanges={reservedRanges} loading={loadingRanges} />
             </div>
+
+            {/* HUC-09 S1: public reviews of this warehouse. */}
+            <StoreRoomReviews reviews={data.reviews ?? []} total={data.rating_count} />
 
           </div>
 

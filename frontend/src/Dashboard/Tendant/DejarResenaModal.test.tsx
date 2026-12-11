@@ -1,9 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
-const mockRateStoreRoom = vi.hoisted(() => vi.fn());
+const mockRateReservation = vi.hoisted(() => vi.fn());
 
-vi.mock('../../services/ratings', () => ({ rateStoreRoom: mockRateStoreRoom }));
+vi.mock('../../services/ratings', () => ({
+  rateReservation: mockRateReservation,
+  REVIEW_COMMENT_MIN: 10,
+  REVIEW_COMMENT_MAX: 255,
+}));
 
 import DejarResenaModal from './DejarResenaModal';
 import type { TenantReservation } from '../../services/reservations';
@@ -28,11 +32,12 @@ function setup() {
 }
 
 const submit = () => screen.getByRole('button', { name: 'Publicar reseña' });
+const comment = () => screen.getByLabelText('Tu reseña');
 
 describe('DejarResenaModal', () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it('asks for stars and text and keeps submit disabled until both are filled', () => {
+  it('asks for stars and a comment of 10+ characters before enabling submit (HUC-09 S1)', () => {
     setup();
 
     expect(screen.getByText('¿Cómo fue tu experiencia?')).toBeInTheDocument();
@@ -41,32 +46,82 @@ describe('DejarResenaModal', () => {
     fireEvent.click(screen.getByRole('button', { name: '4 estrellas' }));
     expect(submit()).toBeDisabled();
 
-    fireEvent.change(screen.getByLabelText('Tu reseña'), { target: { value: 'Muy buena' } });
+    fireEvent.change(comment(), { target: { value: 'Muy buena' } }); // 9 characters
+    expect(submit()).toBeDisabled();
+    expect(comment()).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByText('Mínimo 10 caracteres.')).toBeInTheDocument();
+    expect(screen.getByText('9/255')).toBeInTheDocument();
+
+    fireEvent.change(comment(), { target: { value: 'Muy buena bodega' } });
     expect(submit()).toBeEnabled();
+    expect(comment()).toHaveAttribute('aria-invalid', 'false');
   });
 
-  it('posts the rating for the reservation storeroom and reports success', async () => {
-    mockRateStoreRoom.mockResolvedValue({ data: {} });
+  it('spaces do not count toward the minimum', () => {
+    setup();
+
+    fireEvent.click(screen.getByRole('button', { name: '5 estrellas' }));
+    fireEvent.change(comment(), { target: { value: '   Genial    ' } });
+
+    expect(submit()).toBeDisabled();
+  });
+
+  it('posts the reservation it rates and reports success', async () => {
+    mockRateReservation.mockResolvedValue({ data: {} });
     const { onReviewed } = setup();
 
     fireEvent.click(screen.getByRole('button', { name: '4 estrellas' }));
-    fireEvent.change(screen.getByLabelText('Tu reseña'), { target: { value: 'Muy buena' } });
+    fireEvent.change(comment(), { target: { value: '  Muy buena bodega  ' } });
     fireEvent.click(submit());
 
     await waitFor(() => expect(onReviewed).toHaveBeenCalledTimes(1));
-    expect(mockRateStoreRoom).toHaveBeenCalledWith({ store_id: 9, stars: 4, comment: 'Muy buena' });
+    expect(mockRateReservation).toHaveBeenCalledWith({ reservation_id: 5, stars: 4, comment: 'Muy buena bodega' });
   });
 
-  it('explains a duplicate review (409) and stays open', async () => {
-    mockRateStoreRoom.mockRejectedValue({ response: { status: 409, data: { message: 'Ya calificaste esta bodega' } } });
+  it('explains a duplicate review (409) and stays open (HUC-09 S3)', async () => {
+    mockRateReservation.mockRejectedValue({ response: { status: 409, data: { message: 'Ya calificaste esta reserva' } } });
     const { onReviewed } = setup();
 
     fireEvent.click(screen.getByRole('button', { name: '5 estrellas' }));
-    fireEvent.change(screen.getByLabelText('Tu reseña'), { target: { value: 'Genial' } });
+    fireEvent.change(comment(), { target: { value: 'Genial, todo perfecto' } });
     fireEvent.click(submit());
 
-    expect(await screen.findByText('Ya calificaste esta bodega')).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Ya calificaste esta reserva');
     expect(onReviewed).not.toHaveBeenCalled();
+  });
+
+  it('shows the field message of a validation error', async () => {
+    mockRateReservation.mockRejectedValue({
+      response: {
+        status: 422,
+        data: { message: 'invalid', errors: { comment: ['Escribe un comentario de al menos 10 caracteres.'] } },
+      },
+    });
+    setup();
+
+    fireEvent.click(screen.getByRole('button', { name: '5 estrellas' }));
+    fireEvent.change(comment(), { target: { value: 'Genial, todo perfecto' } });
+    fireEvent.click(submit());
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Escribe un comentario de al menos 10 caracteres.');
+  });
+
+  it('shows the not-finished message when the server refuses it (HUC-09 S2)', async () => {
+    mockRateReservation.mockRejectedValue({
+      response: {
+        status: 422,
+        data: { message: 'Solo puedes calificar una bodega una vez finalizado tu período de alquiler.' },
+      },
+    });
+    setup();
+
+    fireEvent.click(screen.getByRole('button', { name: '5 estrellas' }));
+    fireEvent.change(comment(), { target: { value: 'Genial, todo perfecto' } });
+    fireEvent.click(submit());
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Solo puedes calificar una bodega una vez finalizado tu período de alquiler.'
+    );
   });
 
   it('Cancelar closes without posting', () => {
@@ -75,6 +130,6 @@ describe('DejarResenaModal', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
 
     expect(onClose).toHaveBeenCalled();
-    expect(mockRateStoreRoom).not.toHaveBeenCalled();
+    expect(mockRateReservation).not.toHaveBeenCalled();
   });
 });

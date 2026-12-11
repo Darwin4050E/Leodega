@@ -132,3 +132,27 @@ describe('Login required notice (RB-5)', () => {
     expect(screen.queryByText('Debes iniciar sesión para hacer una reserva')).not.toBeInTheDocument();
   });
 });
+
+describe('Login required notice for an inquiry (HUC-04 S3)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    routerState.current = null;
+  });
+
+  it('shows the ERS notice when the visitor was sent here by "Preguntar al gestor"', () => {
+    routerState.current = { from: '/leodega/7?consultar=1', reason: 'inquiry' };
+
+    render(<Login />);
+
+    expect(screen.getByText('Debes iniciar sesión para contactar al gestor')).toBeInTheDocument();
+    expect(screen.queryByText('Debes iniciar sesión para hacer una reserva')).not.toBeInTheDocument();
+  });
+
+  it('returns the tenant to the warehouse with the inquiry form flag', async () => {
+    routerState.current = { from: '/leodega/7?consultar=1', reason: 'inquiry' };
+
+    await submitLoginAs('tenant');
+
+    expect(mockNavigate).toHaveBeenCalledWith('/leodega/7?consultar=1', { replace: true });
+  });
+});

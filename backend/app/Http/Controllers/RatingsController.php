@@ -38,7 +38,7 @@ class RatingsController extends ApiController
         $rating = $ratingsService->create($user, $request->validated());
 
         return response()->json([
-            'message' => 'Rating creado correctamente',
+            'message' => 'Tu reseña fue publicada',
             'rating' => $rating,
         ], 201);
     }

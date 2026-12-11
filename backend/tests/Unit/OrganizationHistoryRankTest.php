@@ -17,11 +17,15 @@ class OrganizationHistoryRankTest extends TestCase
     {
         $this->assertSame(
             [
+                // HUE-03: a removal is the newest thing that can happen to a membership.
+                'member_removed' => 6,
                 'wallet_refund' => 5,
                 'reservation_cancelled' => 4,
                 'wallet_topup' => 3,
                 'reservation_created' => 2,
                 'member_joined' => 1,
+                // HUE-03: the join of a member who was later removed.
+                'removed_member_joined' => 0,
             ],
             OrganizationHistoryService::RANK
         );

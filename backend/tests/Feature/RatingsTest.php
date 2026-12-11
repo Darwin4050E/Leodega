@@ -4,7 +4,9 @@ namespace Tests\Feature;
 
 use App\Http\Controllers\RatingsController;
 use App\Models\Ratings;
+use App\Models\Reservations;
 use App\Models\StoreRooms;
+use App\Models\Tenants;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -16,16 +18,27 @@ class RatingsTest extends TestCase
 {
     use RefreshDatabase;
 
+    /** HUC-09: a confirmed reservation of $user whose end date already passed. */
+    private function finishedReservation(User $user): Reservations
+    {
+        return Reservations::factory()->create([
+            'tenant_id' => Tenants::factory()->create(['user_id' => $user->id])->id,
+            'status' => 'confirmed',
+            'start_date' => today()->subDays(10),
+            'end_date' => today()->subDay(),
+        ]);
+    }
+
     /** @test */
     public function tenant_can_publish_rating()
     {
-        // TC-B-19
+        // TC-B-19 (HUC-09: the review rates a finished reservation)
         $user = User::factory()->create();
-        $storeRoom = StoreRooms::factory()->create();
+        $reservation = $this->finishedReservation($user);
 
         $response = $this->actingAs($user, 'sanctum')
             ->postJson('/api/ratings', [
-                'store_id' => $storeRoom->id,
+                'reservation_id' => $reservation->id,
                 'stars' => 5,
                 'comment' => 'Excelente bodega',
             ]);
@@ -33,7 +46,8 @@ class RatingsTest extends TestCase
         $response->assertStatus(201);
 
         $this->assertDatabaseHas('ratings', [
-            'store_id' => $storeRoom->id,
+            'store_id' => $reservation->store_room_id,
+            'reservation_id' => $reservation->id,
             'user_id' => $user->id,
             'stars' => 5,
         ]);
@@ -68,25 +82,27 @@ class RatingsTest extends TestCase
      * cubriera. Ahora vive en RatingsService::create() y queda probada tanto
      * a nivel HTTP (aquí) como a nivel unitario (tests/Unit/RatingsServiceTest.php).
      */
-    public function test_cannot_rate_the_same_store_room_twice()
+    public function test_cannot_rate_the_same_reservation_twice()
     {
+        // HUC-09 S3: the rule is now one review per reservation.
         $user = User::factory()->create();
-        $storeRoom = StoreRooms::factory()->create();
+        $reservation = $this->finishedReservation($user);
 
         Ratings::factory()->create([
-            'store_id' => $storeRoom->id,
+            'store_id' => $reservation->store_room_id,
             'user_id' => $user->id,
+            'reservation_id' => $reservation->id,
         ]);
 
         $response = $this->actingAs($user, 'sanctum')
             ->postJson('/api/ratings', [
-                'store_id' => $storeRoom->id,
+                'reservation_id' => $reservation->id,
                 'stars' => 3,
-                'comment' => 'Repetido',
+                'comment' => 'Repetido otra vez',
             ]);
 
         $response->assertStatus(409);
-        $response->assertJson(['message' => 'Ya calificaste esta bodega']);
+        $response->assertJson(['message' => 'Ya calificaste esta reserva']);
         $this->assertDatabaseCount('ratings', 1);
     }
 

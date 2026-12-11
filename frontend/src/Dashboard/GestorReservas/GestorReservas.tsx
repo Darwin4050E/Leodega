@@ -11,6 +11,8 @@ import {
   type PagoEstado,
 } from "../../utils/reservationEligibility";
 import { organizationIdentityLine } from "../../utils/organization";
+import { openReservationChat } from "../../services/reservationChat";
+import { RESERVATION_CHAT_COPY, reservationChatPath } from "../../utils/reservationChat";
 import CancelarReservaModal from "./CancelarReservaModal";
 import ComprobantePagoModal from "./ComprobantePagoModal";
 
@@ -72,6 +74,23 @@ const GestorReservas = () => {
   const [reservations, setReservations] = useState<LandlordReservation[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string>("");
+  // HUG-03: opening the chat of the selected reservation.
+  const [chatOpening, setChatOpening] = useState(false);
+  const [chatError, setChatError] = useState("");
+
+  const openChat = async (reservationId: number) => {
+    if (chatOpening) return;
+    setChatOpening(true);
+    setChatError("");
+    try {
+      const { data } = await openReservationChat(reservationId);
+      navigate(reservationChatPath("landlord", data.conversation_id));
+    } catch (error: unknown) {
+      setChatError(asApiError(error).response?.data?.message ?? RESERVATION_CHAT_COPY.openError);
+    } finally {
+      setChatOpening(false);
+    }
+  };
 
   const [cliente, setCliente] = useState("");
   const [pagoFilter, setPagoFilter] = useState<"" | PagoEstado>("");
@@ -218,11 +237,12 @@ const GestorReservas = () => {
 
           <div className="flex gap-2.5 mt-5 flex-wrap">
             <button
-              onClick={() => navigate(`/arrendador/mensajes?userId=${selected.tenants?.user?.id}`)}
-              disabled={!selected.tenants?.user?.id}
+              type="button"
+              onClick={() => openChat(selected.id)}
+              disabled={chatOpening}
               className="flex items-center gap-1.5 px-4 py-2.5 bg-[#7551E9] text-white rounded-lg text-sm font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              Mensaje al cliente
+              {chatOpening ? RESERVATION_CHAT_COPY.opening : RESERVATION_CHAT_COPY.openAsManager}
             </button>
             {selected.payment_id !== null && (
               <button
@@ -241,6 +261,11 @@ const GestorReservas = () => {
               </button>
             )}
           </div>
+          {chatError && (
+            <p role="alert" className="mt-3 text-sm text-red-600">
+              {chatError}
+            </p>
+          )}
         </div>
 
         {comprobanteId === selected.id && (

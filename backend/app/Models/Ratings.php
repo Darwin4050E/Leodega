@@ -15,9 +15,19 @@ class Ratings extends Model
     protected $fillable = [
         'store_id',
         'user_id',
+        // HUC-09: the reservation it rates; null on reviews written before.
+        'reservation_id',
         'stars',
         'comment',
     ];
+
+    /**
+     * @return BelongsTo<Reservations, $this>
+     */
+    public function reservation(): BelongsTo
+    {
+        return $this->belongsTo(Reservations::class, 'reservation_id');
+    }
 
     /**
      * @return BelongsTo<StoreRooms, $this>

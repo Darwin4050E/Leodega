@@ -8,10 +8,12 @@ use App\Http\Requests\CancelReservationAsTenantRequest;
 use App\Http\Requests\CancelReservationRequest;
 use App\Http\Requests\StoreReservationRequest;
 use App\Models\Landlords;
+use App\Models\Ratings;
 use App\Models\Reservations;
 use App\Models\StoreDisponibility;
 use App\Models\StoreRooms;
 use App\Models\Tenants;
+use App\Services\RatingsService;
 use App\Services\ReservationService;
 use App\Support\ActiveContext;
 use App\Support\ReservationCode;
@@ -316,8 +318,24 @@ class ReservationsController extends Controller
 
         $items = $query->orderBy('start_date')->get();
 
-        $items->each(function (Reservations $item) use ($tenant, $organization, $isAdmin) {
+        // HUC-09: the review each reservation already has, in one query.
+        $reviews = Ratings::whereIn('reservation_id', $items->pluck('id'))
+            ->get(['id', 'reservation_id', 'stars', 'comment', 'created_at'])
+            ->keyBy('reservation_id');
+
+        $items->each(function (Reservations $item) use ($tenant, $organization, $isAdmin, $reviews) {
             $isCreator = $item->tenant_id === $tenant->id;
+
+            // HUC-09 S2/S3: only the tenant who booked a finished reservation
+            // rates it, once; afterwards they see their review read-only.
+            $review = $reviews->get($item->id);
+            $item->setAttribute('review', $review && $isCreator ? [
+                'id' => $review->id,
+                'stars' => (int) $review->stars,
+                'comment' => $review->comment,
+                'created_at' => $review->created_at?->toIso8601String(),
+            ] : null);
+            $item->setAttribute('can_review', $isCreator && $review === null && RatingsService::isFinished($item));
             $eligible = $item->isCancellableByTenant();
             $item->can_be_cancelled = $organization ? $isAdmin && $eligible : $isCreator && $eligible;
             $item->cancel_requires_admin = $organization && ! $isAdmin && $eligible;
