@@ -263,10 +263,6 @@ const SolicitudNueva: React.FC<SolicitudNuevaProps> = ({ solicitud, onVolver, on
             Ver Reportes
           </button>
         </div>
-
-        <div className="text-sm text-gray-600">
-          *Este módulo se llama “Solicitudes” en el código, pero corresponde a Reportes de administración.
-        </div>
       </div>
     </div>
   );

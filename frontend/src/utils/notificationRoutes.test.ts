@@ -78,3 +78,9 @@ describe('rating_received (HUC-09)', () => {
     expect(resolveNotificationRoute(NOTIFICATION_TYPE.RATING_RECEIVED)).toBe('/arrendador/bodegas');
   });
 });
+
+describe('report_answered (HUA-04)', () => {
+  it('takes the client to "Mis reportes"', () => {
+    expect(resolveNotificationRoute(NOTIFICATION_TYPE.REPORT_ANSWERED)).toBe('/arrendatario/reportes');
+  });
+});

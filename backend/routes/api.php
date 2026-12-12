@@ -176,6 +176,15 @@ Route::get('/cancelations_polices/{id}', [CancelationsPolicesController::class, 
 Route::middleware('auth.api:sanctum')->group(function () {
     Route::post('/reports', [ReportsController::class, 'store']);
 });
+
+// HUC-08 S2: "Mis reportes", the client's own reports. Only the author's
+// report is ever returned or marked read; {id} keeps the int64-safe pattern.
+Route::middleware(['auth.api:sanctum', 'role:tenant'])
+    ->where(['id' => '[1-9][0-9]{0,17}'])
+    ->group(function () {
+        Route::get('/tenant/reports', [ReportsController::class, 'mine']);
+        Route::post('/tenant/reports/{id}/read', [ReportsController::class, 'markRead']);
+    });
 // El check de rol vivía como `if` manual dentro de updateStatus(); se formaliza
 // aquí como middleware, igual que el resto de rutas admin-only (Fase 0.5).
 // La lectura de reportes también es solo admin: incluye datos del reportante.

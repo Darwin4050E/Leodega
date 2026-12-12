@@ -25,4 +25,5 @@ enum NotificationType: string
     case ORGANIZATION_MEMBER_REMOVED = 'organization_member_removed';
     case STORE_ROOM_INQUIRY = 'store_room_inquiry';
     case RATING_RECEIVED = 'rating_received';
+    case REPORT_ANSWERED = 'report_answered';
 }

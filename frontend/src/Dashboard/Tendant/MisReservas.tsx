@@ -13,6 +13,7 @@ import CancelarReservaTenantModal from "./CancelarReservaTenantModal";
 import ComprobanteReservaModal from "./ComprobanteReservaModal";
 import DejarResenaModal from "./DejarResenaModal";
 import MiResenaModal from "./MiResenaModal";
+import { reportFormPath } from "../../utils/reportCopy";
 import { openReservationChat } from "../../services/reservationChat";
 import { RESERVATION_CHAT_COPY, reservationChatPath } from "../../utils/reservationChat";
 
@@ -147,8 +148,8 @@ const MisReservas = () => {
   // HUC-09 S3: the review already sent, read-only.
   const [viewingReview, setViewingReview] = useState<TenantReservation | null>(null);
 
-  // /reportIncident/:id takes the storeroom id, same as the detail page's "Reportar".
-  const handleReport = (r: TenantReservation) => navigate(`/reportIncident/${r.store_room_id}`);
+  // HUC-08: the report form for this warehouse, already tied to this reservation.
+  const handleReport = (r: TenantReservation) => navigate(reportFormPath(r.store_room_id, r.id));
 
   // HUC-06: opens (or creates) the reservation thread, then shows it.
   const [openingChatId, setOpeningChatId] = useState<number | null>(null);

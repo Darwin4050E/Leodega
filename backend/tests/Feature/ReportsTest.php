@@ -4,7 +4,9 @@ namespace Tests\Feature;
 
 use App\Http\Controllers\ReportsController;
 use App\Models\Reports;
+use App\Models\Reservations;
 use App\Models\StoreRooms;
+use App\Models\Tenants;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Route;
@@ -20,10 +22,16 @@ class ReportsTest extends TestCase
     {
         $user = User::factory()->create(['role' => 'tenant']);
         $store = StoreRooms::factory()->create();
+        // HUC-08: a report is about a confirmed reservation of the reporter.
+        $reservation = Reservations::factory()->create([
+            'store_room_id' => $store->id,
+            'tenant_id' => Tenants::factory()->create(['user_id' => $user->id])->id,
+            'status' => 'confirmed',
+        ]);
 
         $response = $this->actingAs($user, 'sanctum')
             ->postJson('/api/reports', [
-                'store_id' => $store->id,
+                'reservation_id' => $reservation->id,
                 'title' => 'Problema con la bodega',
                 'priority' => 'high',
                 'report_type' => 'store',
@@ -47,9 +55,11 @@ class ReportsTest extends TestCase
             'status' => 'pending',
         ]);
 
+        // HUA-04: resolving carries a comment for the client.
         $response = $this->actingAs($admin, 'sanctum')
             ->patchJson("/api/reports/{$report->id}/status", [
                 'status' => 'resolved',
+                'response' => 'Revisamos la bodega y reparamos el techo.',
             ]);
 
         $response->assertStatus(200)

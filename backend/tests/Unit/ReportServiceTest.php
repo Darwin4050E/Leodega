@@ -3,7 +3,9 @@
 namespace Tests\Unit;
 
 use App\Models\Landlords;
+use App\Models\Reservations;
 use App\Models\StoreRooms;
+use App\Models\Tenants;
 use App\Models\User;
 use App\Services\ReportService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -13,6 +15,16 @@ class ReportServiceTest extends TestCase
 {
     use RefreshDatabase;
 
+    /** HUC-08: a report is about a confirmed reservation of the reporter. */
+    private function reservationOf(User $reporter, StoreRooms $store): Reservations
+    {
+        return Reservations::factory()->create([
+            'store_room_id' => $store->id,
+            'tenant_id' => Tenants::factory()->create(['user_id' => $reporter->id])->id,
+            'status' => 'confirmed',
+        ]);
+    }
+
     public function test_create_persists_report_and_notifies_all_admins()
     {
         $reporter = User::factory()->create(['role' => 'tenant']);
@@ -21,7 +33,7 @@ class ReportServiceTest extends TestCase
         $store = StoreRooms::factory()->create();
 
         $report = (new ReportService)->create($reporter->id, [
-            'store_id' => $store->id,
+            'reservation_id' => $this->reservationOf($reporter, $store)->id,
             'title' => 'Bodega en mal estado',
             'priority' => 'high',
             'report_type' => 'store',
@@ -53,7 +65,7 @@ class ReportServiceTest extends TestCase
         $store = StoreRooms::factory()->create(['landlord_id' => $landlord->id]);
 
         (new ReportService)->create($reporter->id, [
-            'store_id' => $store->id,
+            'reservation_id' => $this->reservationOf($reporter, $store)->id,
             'title' => 'Bodega en mal estado',
             'priority' => 'high',
             'report_type' => 'store',
@@ -78,7 +90,7 @@ class ReportServiceTest extends TestCase
         $store = StoreRooms::factory()->create(['landlord_id' => $landlord->id]);
 
         (new ReportService)->create($reporter->id, [
-            'store_id' => $store->id,
+            'reservation_id' => $this->reservationOf($reporter, $store)->id,
             'title' => 'Bodega en mal estado',
             'priority' => 'high',
             'report_type' => 'store',
