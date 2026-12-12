@@ -6,12 +6,17 @@
  * money-critical, unlike `can_be_cancelled` (which MUST stay
  * server-authoritative, never derived here).
  *
- * `pending` (never paid) and a not-yet-ended `confirmed` reservation both
- * flatten into "activa", matching the prototype's own flattening of
- * "current" and "future" into a single Activas tab (decision #349).
+ * A not-yet-ended `confirmed` reservation is "activa", whether it already
+ * started or not (the prototype flattens "current" and "future", decision
+ * #349). HUC-07 S1: `pending` (never paid) gets its own "pendiente" tab, as
+ * the ERS groups reservations by activa / pendiente / finalizada / cancelada.
  */
 
-export type TenantTab = 'activa' | 'finalizada' | 'cancelada';
+export type TenantTab = 'activa' | 'pendiente' | 'finalizada' | 'cancelada';
+
+/** ERS HUC-07 S3, the same text the backend answers to a direct cancel request. */
+export const IN_PROGRESS_CANCEL_MESSAGE =
+  'Esta reserva ya está en curso y no se puede cancelar desde aquí. Contacta al administrador si tienes un problema.';
 
 /** Returns today's date as a `YYYY-MM-DD` string in the local timezone. */
 function todayDateOnly(): string {
@@ -27,6 +32,7 @@ export function deriveTenantTab(
   today: string = todayDateOnly()
 ): TenantTab {
   if (reservation.status === 'canceled') return 'cancelada';
+  if (reservation.status === 'pending') return 'pendiente';
   if (reservation.status === 'confirmed' && reservation.end_date < today) return 'finalizada';
   return 'activa';
 }

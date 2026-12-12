@@ -18,8 +18,10 @@ import { RESERVATION_CHAT_COPY, reservationChatPath } from "../../utils/reservat
 
 const TOAST_DURATION_MS = 5000;
 
+// HUC-07 S1: grouped by state in the ERS order.
 const RES_TABS: { key: TenantTab; label: string }[] = [
   { key: "activa", label: "Activas" },
+  { key: "pendiente", label: "Pendientes" },
   { key: "finalizada", label: "Finalizadas" },
   { key: "cancelada", label: "Canceladas" },
 ];
@@ -89,6 +91,7 @@ const MisReservas = () => {
   const buckets = useMemo(() => {
     const grouped: Record<TenantTab, TenantReservation[]> = {
       activa: [],
+      pendiente: [],
       finalizada: [],
       cancelada: [],
     };
@@ -100,6 +103,7 @@ const MisReservas = () => {
 
   const counts = {
     activa: buckets.activa.length,
+    pendiente: buckets.pendiente.length,
     finalizada: buckets.finalizada.length,
     cancelada: buckets.cancelada.length,
   };

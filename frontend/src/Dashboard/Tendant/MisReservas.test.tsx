@@ -475,3 +475,31 @@ describe('MisReservas chat with the manager (HUC-06)', () => {
     expect(mockNavigate).not.toHaveBeenCalled();
   });
 });
+
+describe('MisReservas grouped by state (HUC-07 S1)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockUseActiveContext.mockReturnValue(PERSONAL_CONTEXT);
+  });
+
+  it('shows the four ERS groups with their counts, and pending ones in "Pendientes"', async () => {
+    mockGetTenantReservations.mockResolvedValue({
+      data: [
+        reservation({ id: 1 }),
+        reservation({ id: 2, status: 'pending', store_rooms: { id: 4, title: 'Bodega Pendiente' } }),
+        reservation({ id: 3, end_date: '2020-01-01' }),
+        reservation({ id: 4, status: 'canceled' }),
+      ],
+    });
+    render(<MisReservas />);
+
+    const tabs = await screen.findAllByRole('button', { name: /^(Activas|Pendientes|Finalizadas|Canceladas)/ });
+    expect(tabs.map((t) => t.textContent)).toEqual(['Activas1', 'Pendientes1', 'Finalizadas1', 'Canceladas1']);
+    expect(screen.queryByText('Bodega Pendiente')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /^Pendientes/ }));
+
+    expect(await screen.findByText('Bodega Pendiente')).toBeInTheDocument();
+    expect(screen.getByText('Pendiente de pago')).toBeInTheDocument();
+  });
+});

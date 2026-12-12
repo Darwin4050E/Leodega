@@ -116,6 +116,17 @@ class Reservations extends Model
     }
 
     /**
+     * HUC-07 S3: a confirmed reservation whose rental already started and has
+     * not ended ("en curso"). Same date-only `today()` as the cancel gates.
+     */
+    public function isInProgress(): bool
+    {
+        return $this->status === 'confirmed'
+            && Carbon::parse($this->start_date)->startOfDay()->lte(today())
+            && Carbon::parse($this->end_date)->startOfDay()->gte(today());
+    }
+
+    /**
      * sdd/hug02-payment-hold-expiry: single definition of the payment-hold
      * cutoff instant (`now() - payment_hold_minutes`). Every caller that
      * needs to reason about hold expiry -- scopeActiveHold,

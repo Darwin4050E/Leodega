@@ -4,11 +4,15 @@ import { FileText, ImageOff, Lock, MapPin, MessageCircle, MessagesSquare, Star, 
 import { RESERVATION_CHAT_COPY } from "../../utils/reservationChat";
 import { formatReservationCode } from "../../utils/reservationCode";
 import { formatUSD } from "../../utils/money";
-import { deriveTenantTab } from "../../utils/reservationVigencia";
+import { deriveTenantTab, IN_PROGRESS_CANCEL_MESSAGE } from "../../utils/reservationVigencia";
 import type { TenantReservation } from "../../services/reservations";
 
 const RES_BADGE: Record<string, { bg: string; color: string; label: string }> = {
   activa: { bg: "#EDE9FE", color: "#7551E9", label: "Activa" },
+  // HUC-07: an active rental that already started.
+  en_curso: { bg: "#DCFCE7", color: "#15803D", label: "En curso" },
+  // HUC-07 S1: a booking still waiting for its payment.
+  pendiente: { bg: "#FEF3C7", color: "#B45309", label: "Pendiente de pago" },
   finalizada: { bg: "#F3F4F6", color: "#6B7280", label: "Finalizada" },
   cancelada: { bg: "#FEE2E2", color: "#DC2626", label: "Cancelada" },
 };
@@ -61,7 +65,9 @@ const ReservationCard = ({
 }: ReservationCardProps) => {
   const [tooltipOpen, setTooltipOpen] = useState(false);
   const tab = deriveTenantTab(reservation);
-  const badge = RES_BADGE[tab];
+  // HUC-07: the server flags a running rental; it reads "En curso".
+  const inProgress = reservation.in_progress === true;
+  const badge = RES_BADGE[inProgress && tab === "activa" ? "en_curso" : tab];
   const title = reservation.store_rooms?.title ?? "Bodega";
   // sdd/tenant-reservations-screen decision #6: the backend has no `sector`
   // column; `direction` is the closest available field.
@@ -157,6 +163,12 @@ const ReservationCard = ({
           </div>
         </div>
       </div>
+      {/* HUC-07 S3: a running rental has no cancel button; say why. */}
+      {inProgress && !showCancelButton && (
+        <p role="note" className="mx-4 mb-3 px-3 py-2 rounded-lg bg-amber-50 text-amber-800 text-xs m-0">
+          {IN_PROGRESS_CANCEL_MESSAGE}
+        </p>
+      )}
       {(showChatButton || showReceiptButton || showCancelButton || showDisabledCancel || showReviewButton || showViewReviewButton || showReportButton) && (
         <div className="px-4 pb-4">
           <div className="border-t border-gray-100 pt-3.5 flex gap-2.5 flex-wrap">
