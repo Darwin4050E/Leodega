@@ -393,13 +393,13 @@ describe('MisReservas refetch on active context change (OR-W4/OR-WS9/OR-WS10)', 
     expect(screen.queryByText('LEO-000001')).not.toBeInTheDocument();
   });
 
-  it('"Reportar un problema" opens the incident report for the reservation storeroom', async () => {
+  it('"Reportar un problema" opens the incident report for that reservation (HUC-08)', async () => {
     mockGetTenantReservations.mockResolvedValue({ data: [reservation({ id: 8, store_room_id: 3 })] });
 
     render(<MisReservas />);
     fireEvent.click(await screen.findByRole('button', { name: /Reportar un problema/ }));
 
-    expect(mockNavigate).toHaveBeenCalledWith('/reportIncident/3');
+    expect(mockNavigate).toHaveBeenCalledWith('/reportIncident/3?reserva=8');
   });
 
   it('"Dejar reseña" opens the review modal on a finished reservation and thanks the user after', async () => {

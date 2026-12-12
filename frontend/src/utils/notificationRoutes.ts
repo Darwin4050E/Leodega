@@ -8,6 +8,7 @@ export const NOTIFICATION_TYPE = {
   ORGANIZATION_INVITATION_REJECTED: "organization_invitation_rejected",
   STORE_ROOM_INQUIRY: "store_room_inquiry",
   RATING_RECEIVED: "rating_received",
+  REPORT_ANSWERED: "report_answered",
 } as const;
 
 const NOTIFICATION_ROUTES: ReadonlyMap<string, string> = new Map([
@@ -21,6 +22,8 @@ const NOTIFICATION_ROUTES: ReadonlyMap<string, string> = new Map([
   [NOTIFICATION_TYPE.STORE_ROOM_INQUIRY, "/arrendador/mensajes"],
   // HUC-09: the manager's warehouses, where the average shows.
   [NOTIFICATION_TYPE.RATING_RECEIVED, "/arrendador/bodegas"],
+  // HUA-04: the admin resolved or rejected the client's report.
+  [NOTIFICATION_TYPE.REPORT_ANSWERED, "/arrendatario/reportes"],
 ]);
 
 /**

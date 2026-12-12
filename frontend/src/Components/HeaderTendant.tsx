@@ -56,6 +56,8 @@ const HeaderTendant = () => {
         { label: "Mensajes", href: "/arrendatario/mensajes", path: "/arrendatario/mensajes" },
         { label: "Mis consultas", href: "/arrendatario/consultas", path: "/arrendatario/consultas" },
         { label: "Mis reservas", href: "/arrendatario/mis-reservas", path: "/arrendatario/mis-reservas" },
+        // HUC-08 S2
+        { label: "Mis reportes", href: "/arrendatario/reportes", path: "/arrendatario/reportes" },
         // The panel describes an organization, so it only exists while one is the active context.
         ...(activeOrganization !== null
             ? [{ label: PANEL_COPY.title, href: "/organizacion/panel", path: "/organizacion/panel" }]

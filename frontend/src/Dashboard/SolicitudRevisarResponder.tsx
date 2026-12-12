@@ -17,17 +17,23 @@ const SolicitudRevisarResponder: React.FC<SolicitudRevisarResponderProps> = ({
 }) => {
   const [mostrarConfirmarResolver, setMostrarConfirmarResolver] = useState(false);
   const [razonRechazo, setRazonRechazo] = useState("");
+  // HUA-04 S2/S3: the comment the client reads when the report is resolved.
+  const [comentarioResolucion, setComentarioResolucion] = useState("");
   const [opcionSeleccionada, setOpcionSeleccionada] = useState<"resolver" | "rechazar" | null>(null);
   const [detalle, setDetalle] = useState<ReporteDetalle | null>(null);
   const [loading, setLoading] = useState(true);
 
 
   const datosCompletos = { ...solicitud };
+  const puedeResolver = opcionSeleccionada === "resolver" && comentarioResolucion.trim().length > 0;
 
   const handleConfirmarResolver = async () => {
+    if (!comentarioResolucion.trim()) return;
+
     try {
       await updateReportStatus(solicitud.id, {
         status: "resolved",
+        response: comentarioResolucion.trim(),
       });
 
       setMostrarConfirmarResolver(false);
@@ -150,6 +156,10 @@ const SolicitudRevisarResponder: React.FC<SolicitudRevisarResponderProps> = ({
                   <Check className={`w-4 h-4 mt-0.5 flex-shrink-0 ${opcionSeleccionada === "resolver" ? "text-green-600" : "text-gray-400"}`} />
                   <span>Quedará en el historial del sistema</span>
                 </div>
+                <div className="flex items-start gap-2">
+                  <Check className={`w-4 h-4 mt-0.5 flex-shrink-0 ${opcionSeleccionada === "resolver" ? "text-green-600" : "text-gray-400"}`} />
+                  <span>El cliente recibirá tu comentario</span>
+                </div>
               </div>
             </button>
 
@@ -180,6 +190,10 @@ const SolicitudRevisarResponder: React.FC<SolicitudRevisarResponderProps> = ({
                   <span className={`mt-0.5 flex-shrink-0 ${opcionSeleccionada === "rechazar" ? "text-red-600" : "text-gray-400"}`}>•</span>
                   <span>El estado quedará en “Rechazada”</span>
                 </div>
+                <div className="flex items-start gap-2">
+                  <span className={`mt-0.5 flex-shrink-0 ${opcionSeleccionada === "rechazar" ? "text-red-600" : "text-gray-400"}`}>•</span>
+                  <span>El cliente recibirá la razón</span>
+                </div>
               </div>
             </button>
           </div>
@@ -187,17 +201,47 @@ const SolicitudRevisarResponder: React.FC<SolicitudRevisarResponderProps> = ({
 
 
         {opcionSeleccionada === "resolver" && (
-          <div className="bg-yellow-50 border border-yellow-300 rounded-lg p-4 mb-6">
-            <div className="flex gap-3">
-              <AlertTriangle className="w-5 h-5 text-yellow-600 flex-shrink-0 mt-0.5" />
-              <div>
-                <h3 className="font-semibold text-gray-900 mb-1">Importante</h3>
-                <p className="text-sm text-gray-700">
-                  Antes de marcar como completado, asegúrate de haber verificado el incidente asociado al reporte.
-                </p>
+          <>
+            <div className="bg-yellow-50 border border-yellow-300 rounded-lg p-4 mb-6">
+              <div className="flex gap-3">
+                <AlertTriangle className="w-5 h-5 text-yellow-600 flex-shrink-0 mt-0.5" />
+                <div>
+                  <h3 className="font-semibold text-gray-900 mb-1">Importante</h3>
+                  <p className="text-sm text-gray-700">
+                    Antes de marcar como completado, asegúrate de haber verificado el incidente asociado al reporte.
+                  </p>
+                </div>
               </div>
             </div>
-          </div>
+
+            {/* HUA-04 S2/S3: the answer for the client, required to resolve. */}
+            <div className="bg-white border border-gray-300 rounded-lg p-6 mb-6">
+              <div className="flex items-center gap-2 mb-3">
+                <MessageSquare className="w-5 h-5 text-gray-600" />
+                <h3 className="font-semibold text-xl text-gray-900">
+                  <label htmlFor="comentario-resolucion">Comentario para el cliente</label>
+                </h3>
+              </div>
+
+              <p className="text-sm text-gray-600 mb-3">
+                Cuéntale a la persona que hizo el reporte cómo se resolvió.
+              </p>
+
+              <textarea
+                id="comentario-resolucion"
+                value={comentarioResolucion}
+                onChange={(e) => setComentarioResolucion(e.target.value)}
+                rows={4}
+                maxLength={2000}
+                className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent resize-none"
+                placeholder="Ej: Revisamos la bodega y reparamos la filtración del techo el martes."
+              />
+
+              <p className="text-xs text-gray-500 mt-2">
+                El cliente lo verá en “Mis reportes” y recibirá una notificación.
+              </p>
+            </div>
+          </>
         )}
 
         {/* Razón de rechazo */}
@@ -218,7 +262,9 @@ const SolicitudRevisarResponder: React.FC<SolicitudRevisarResponderProps> = ({
               placeholder="Ej: El incidente no corresponde a esta bodega / evidencia insuficiente / reporte duplicado..."
             />
 
-            <p className="text-xs text-gray-500 mt-2">Este motivo quedará registrado para auditoría.</p>
+            <p className="text-xs text-gray-500 mt-2">
+              Quedará registrado y el cliente lo verá en “Mis reportes”.
+            </p>
           </div>
         )}
 
@@ -248,10 +294,10 @@ const SolicitudRevisarResponder: React.FC<SolicitudRevisarResponderProps> = ({
           <div className="grid grid-cols-2 gap-4">
             <button
               onClick={() => {
-                if (opcionSeleccionada === "resolver") setMostrarConfirmarResolver(true);
+                if (puedeResolver) setMostrarConfirmarResolver(true);
               }}
-              disabled={opcionSeleccionada !== "resolver"}
-              className={`py-3 px-6 rounded-lg transition-colors font-medium flex items-center justify-center gap-2 ${opcionSeleccionada === "resolver"
+              disabled={!puedeResolver}
+              className={`py-3 px-6 rounded-lg transition-colors font-medium flex items-center justify-center gap-2 ${puedeResolver
                 ? "bg-green-600 text-white hover:bg-green-700"
                 : "bg-gray-300 text-gray-500 cursor-not-allowed"
                 }`}
@@ -274,8 +320,11 @@ const SolicitudRevisarResponder: React.FC<SolicitudRevisarResponderProps> = ({
           <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
             <div className="bg-white rounded-lg p-6 max-w-md w-full">
               <h3 className="text-lg font-semibold text-gray-900 mb-4">Marcar como completada</h3>
-              <p className="text-sm text-gray-600 mb-6">
+              <p className="text-sm text-gray-600 mb-3">
                 ¿Estás seguro de marcar este reporte como <b>completada</b>?
+              </p>
+              <p className="text-sm text-gray-700 bg-gray-50 rounded-lg p-3 mb-6 whitespace-pre-line">
+                {comentarioResolucion.trim()}
               </p>
 
               <div className="flex gap-3">

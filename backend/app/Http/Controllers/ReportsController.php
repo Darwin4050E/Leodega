@@ -6,6 +6,7 @@ use App\Http\Requests\StoreReportRequest;
 use App\Http\Requests\UpdateReportStatusRequest;
 use App\Models\Reports;
 use App\Services\ReportService;
+use Illuminate\Http\Request;
 
 class ReportsController extends ApiController
 {
@@ -26,39 +27,46 @@ class ReportsController extends ApiController
     {
         $report = $reportService->create(
             auth()->id(),
-            $request->only(['store_id', 'title', 'priority', 'report_type', 'description']),
+            $request->only(['reservation_id', 'title', 'priority', 'report_type', 'description']),
             $request->hasFile('files') ? $request->file('files') : []
         );
 
+        // HUC-08 S1: the ERS text and the case number the client keeps.
         return response()->json([
-            'message' => 'Reporte creado correctamente',
+            'message' => ReportService::SENT_MESSAGE,
+            'case_number' => $report->case_number,
             'report' => $report,
         ], 201);
     }
 
-    public function updateStatus(UpdateReportStatusRequest $request, Reports $report)
+    // HUC-08 S2: GET /tenant/reports, "Mis reportes".
+    public function mine(Request $request, ReportService $reportService)
     {
-        $data = $request->validated();
+        return response()->json($reportService->listFor($request->user()));
+    }
 
-        if ($data['status'] === 'resolved') {
-            $report->update([
-                'status' => 'resolved',
-                'cancelation_reason' => null,
-            ]);
+    // HUC-08 S2: POST /tenant/reports/{id}/read, the client read the answer.
+    public function markRead(Request $request, string $id, ReportService $reportService)
+    {
+        $report = $reportService->markResponseRead($request->user(), (int) $id);
 
-            return response()->json([
-                'message' => 'Reporte resuelto',
-                'report' => $report->load(['user', 'store', 'evidences']),
-            ]);
-        }
+        return response()->json(['has_new_message' => $report->hasUnreadResponse()]);
+    }
 
-        $report->update([
-            'status' => 'canceled',
-            'cancelation_reason' => $data['cancelation_reason'] ?? 'Canceled by admin',
-        ]);
+    /**
+     * The admin resolves (with a comment) or rejects (with a reason) a report.
+     * Before, the reason was written to a `cancelation_reason` column that
+     * never existed, so it was silently dropped; now both texts are stored as
+     * `admin_response` and reach the client.
+     */
+    public function updateStatus(UpdateReportStatusRequest $request, Reports $report, ReportService $reportService)
+    {
+        $status = $request->validated('status');
+
+        $reportService->decide($report, $status, $request->comment(), (int) $request->user()->id);
 
         return response()->json([
-            'message' => 'Reporte cancelado',
+            'message' => $status === 'resolved' ? 'Reporte resuelto' : 'Reporte cancelado',
             'report' => $report->load(['user', 'store', 'evidences']),
         ]);
     }

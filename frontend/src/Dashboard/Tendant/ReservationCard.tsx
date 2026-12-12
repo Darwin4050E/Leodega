@@ -86,7 +86,8 @@ const ReservationCard = ({
   const canReview = reservation.can_review ?? (tab === "finalizada" && !reservation.review);
   const showReviewButton = Boolean(onReviewClick) && canReview;
   const showViewReviewButton = Boolean(onViewReviewClick) && Boolean(reservation.review);
-  const showReportButton = Boolean(onReportClick) && tab !== "cancelada";
+  // HUC-08: only an active or finished rental can be reported.
+  const showReportButton = Boolean(onReportClick) && (tab === "activa" || tab === "finalizada");
   const showChatButton = Boolean(onChatClick);
   const tooltipId = `cancel-tooltip-${reservation.id}`;
 

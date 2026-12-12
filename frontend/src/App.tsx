@@ -52,6 +52,7 @@ import Role from './Routes/Role'
 import PagePrincipal from './Dashboard/Tendant/PagePrincipal'
 import CalendarioTendant from './Dashboard/Tendant/CalendarioTendant'
 import MisReservas from './Dashboard/Tendant/MisReservas'
+import MisReportes from './Dashboard/Tendant/MisReportes'
 import CrearOrganizacion from './Dashboard/Tendant/CrearOrganizacion'
 import BilleteraOrganizacion from './Dashboard/Tendant/BilleteraOrganizacion'
 import MiembrosOrganizacion from './Dashboard/Tendant/MiembrosOrganizacion'
@@ -148,6 +149,8 @@ function App() {
           <Route path="/arrendatario/consultas" element={<Mensajes tenantLayout inquiriesOnly />} />
           <Route path="/arrendatario/calendario" element={<CalendarioTendant />} />
           <Route path="/arrendatario/mis-reservas" element={<MisReservas />} />
+          {/* HUC-08 S2: the client's reports and their state. */}
+          <Route path="/arrendatario/reportes" element={<MisReportes />} />
           <Route path="/mi-cuenta/crear-organizacion" element={<CrearOrganizacion />} />
           <Route path="/mi-cuenta/invitaciones" element={<MisInvitaciones />} />
           <Route path="/organizacion/billetera" element={<BilleteraOrganizacion />} />
