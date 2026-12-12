@@ -22,6 +22,9 @@ use Illuminate\Validation\ValidationException;
 
 class ReservationService
 {
+    // ERS HUC-07 S3.
+    public const IN_PROGRESS_CANCEL_MESSAGE = 'Esta reserva ya está en curso y no se puede cancelar desde aquí. Contacta al administrador si tienes un problema.';
+
     // A deadlock retry is safe: the org transaction body only touches the database.
     private const ORGANIZATION_CREATE_ATTEMPTS = 3;
 
@@ -533,8 +536,12 @@ class ReservationService
             $locked = Reservations::where('id', $reservation->id)->lockForUpdate()->firstOrFail();
 
             if (! $locked->isCancellableByTenant()) {
+                // HUC-07 S3: a running rental gets the ERS text; every other
+                // refusal keeps the generic one.
                 throw new ReservationConflictException(
-                    'Esta reserva no puede cancelarse: ya fue cancelada, ya inició, o no existe.'
+                    $locked->isInProgress()
+                        ? self::IN_PROGRESS_CANCEL_MESSAGE
+                        : 'Esta reserva no puede cancelarse: ya fue cancelada, ya inició, o no existe.'
                 );
             }
 

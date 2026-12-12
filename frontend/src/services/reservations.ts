@@ -204,6 +204,11 @@ export interface TenantReservation {
   can_review?: boolean;
   /** HUC-09: the review the caller already sent for it, read-only. */
   review?: ReservationReview | null;
+  /**
+   * HUC-07 S3: confirmed and running today ("en curso"). Server-authoritative,
+   * like `can_be_cancelled`: the card never derives it from the dates.
+   */
+  in_progress?: boolean;
 }
 
 /** HUC-09: a review the client sent for one of their reservations. */

@@ -561,3 +561,47 @@ describe('ReservationCard reviews (HUC-09)', () => {
     expect(onViewReviewClick).toHaveBeenCalledWith(r);
   });
 });
+
+describe('ReservationCard states (HUC-07)', () => {
+  it('S1: an unpaid reservation reads "Pendiente de pago"', () => {
+    render(
+      <ReservationCard
+        reservation={reservation({ status: 'pending', can_be_cancelled: true })}
+        onCancelClick={vi.fn()}
+        onReceiptClick={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText('Pendiente de pago')).toBeInTheDocument();
+  });
+
+  it('S3: a running rental reads "En curso", has no cancel button and says why', () => {
+    render(
+      <ReservationCard
+        reservation={reservation({ in_progress: true, can_be_cancelled: false })}
+        onCancelClick={vi.fn()}
+        onReceiptClick={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText('En curso')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Cancelar reserva/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('note')).toHaveTextContent(
+      'Esta reserva ya está en curso y no se puede cancelar desde aquí. Contacta al administrador si tienes un problema.'
+    );
+  });
+
+  it('an upcoming confirmed reservation stays "Activa", cancellable and without the note', () => {
+    render(
+      <ReservationCard
+        reservation={reservation({ in_progress: false, can_be_cancelled: true })}
+        onCancelClick={vi.fn()}
+        onReceiptClick={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText('Activa')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Cancelar reserva/i })).toBeInTheDocument();
+    expect(screen.queryByRole('note')).not.toBeInTheDocument();
+  });
+});

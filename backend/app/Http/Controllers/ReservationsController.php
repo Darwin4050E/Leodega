@@ -336,6 +336,8 @@ class ReservationsController extends Controller
                 'created_at' => $review->created_at?->toIso8601String(),
             ] : null);
             $item->setAttribute('can_review', $isCreator && $review === null && RatingsService::isFinished($item));
+            // HUC-07 S3: the card explains why a running rental has no cancel.
+            $item->setAttribute('in_progress', $item->isInProgress());
             $eligible = $item->isCancellableByTenant();
             $item->can_be_cancelled = $organization ? $isAdmin && $eligible : $isCreator && $eligible;
             $item->cancel_requires_admin = $organization && ! $isAdmin && $eligible;

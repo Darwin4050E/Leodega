@@ -35,12 +35,13 @@ describe('deriveTenantTab', () => {
     ).toBe('activa');
   });
 
-  it('a pending reservation is always activa, even if end_date is in the past', () => {
+  // HUC-07 S1: the ERS groups unpaid reservations in their own "pendiente" state.
+  it('a pending reservation is always pendiente, even if end_date is in the past', () => {
     expect(
       deriveTenantTab({ status: 'pending', end_date: '2026-07-01' }, today)
-    ).toBe('activa');
+    ).toBe('pendiente');
     expect(
       deriveTenantTab({ status: 'pending', end_date: '2020-01-01' }, today)
-    ).toBe('activa');
+    ).toBe('pendiente');
   });
 });
