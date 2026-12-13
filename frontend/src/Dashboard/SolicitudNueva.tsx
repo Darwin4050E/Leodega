@@ -1,11 +1,14 @@
 import {
   AlertTriangle, Building, Calendar, User, CheckCircle2,
-  XCircle,
+  XCircle, Search,
 } from "lucide-react";
 import React, { useEffect } from 'react';
 import type { Solicitud, ReporteDetalle } from './Interfaces/SolicitudesData';
 import { useState } from 'react';
-import { getReport } from "../services/reports";
+import { getReport, updateReportStatus } from "../services/reports";
+import { asApiError } from "../api/errors";
+import { formatReservationCode } from "../utils/reservationCode";
+import { ESTADO_CLASSES, isClosedEstado } from "./reportEstado";
 
 
 interface SolicitudNuevaProps {
@@ -17,10 +20,27 @@ interface SolicitudNuevaProps {
 
 const SolicitudNueva: React.FC<SolicitudNuevaProps> = ({ solicitud, onVolver, onRevisarResponder }) => {
   const datosCompletos = { ...solicitud };
-
+  // HUA-04 S1: the status can change here ("Marcar en revisión").
+  const [estado, setEstado] = useState<Solicitud["estado"]>(solicitud.estado);
+  const [marcando, setMarcando] = useState(false);
+  const [errorAccion, setErrorAccion] = useState("");
+  const cerrado = isClosedEstado(estado);
 
   const handleRevisarResponder = () => {
-    onRevisarResponder(solicitud);
+    onRevisarResponder({ ...solicitud, estado });
+  };
+
+  const handleMarcarEnRevision = async () => {
+    setMarcando(true);
+    setErrorAccion("");
+    try {
+      await updateReportStatus(solicitud.id, { status: "in_review" });
+      setEstado("En revisión");
+    } catch (error: unknown) {
+      setErrorAccion(asApiError(error).response?.data?.message ?? "No se pudo marcar el reporte en revisión.");
+    } finally {
+      setMarcando(false);
+    }
   };
   const obtenerIniciales = (nombre: string) => {
     if (!nombre) return '?';
@@ -31,32 +51,22 @@ const SolicitudNueva: React.FC<SolicitudNuevaProps> = ({ solicitud, onVolver, on
   };
 
 
-  const badgeEstado = () => {
-    const base = "text-[12px] py-1 px-3 rounded-2xl font-medium";
-
-    switch (datosCompletos.estado) {
-      case "En proceso":
-        return `${base} bg-yellow-50 text-yellow-700`;
-      case "Completada":
-        return `${base} bg-green-50 text-green-700`;
-      case "Rechazada":
-        return `${base} bg-red-50 text-red-700`;
-      default:
-        return `${base} bg-gray-100 text-gray-700`;
-    }
-  };
+  const badgeEstado = () =>
+    `text-[12px] py-1 px-3 rounded-2xl font-medium ${ESTADO_CLASSES[estado] ?? "bg-gray-100 text-gray-700"}`;
 
   const iconEstado = () => {
-    if (datosCompletos.estado === "En proceso") return <AlertTriangle className="text-yellow-600" size={28} />;
-    if (datosCompletos.estado === "Completada") return <CheckCircle2 className="text-green-600" size={28} />;
-    if (datosCompletos.estado === "Rechazada") return <XCircle className="text-red-600" size={28} />;
+    if (estado === "Pendiente") return <AlertTriangle className="text-yellow-600" size={28} />;
+    if (estado === "En revisión") return <Search className="text-blue-600" size={28} />;
+    if (estado === "Completada") return <CheckCircle2 className="text-green-600" size={28} />;
+    if (estado === "Rechazada") return <XCircle className="text-red-600" size={28} />;
     return <AlertTriangle className="text-gray-600" size={28} />;
   };
 
   const colorIconBox = () => {
-    if (datosCompletos.estado === "En proceso") return "bg-yellow-100";
-    if (datosCompletos.estado === "Completada") return "bg-green-100";
-    if (datosCompletos.estado === "Rechazada") return "bg-red-100";
+    if (estado === "Pendiente") return "bg-yellow-100";
+    if (estado === "En revisión") return "bg-blue-100";
+    if (estado === "Completada") return "bg-green-100";
+    if (estado === "Rechazada") return "bg-red-100";
     return "bg-gray-100";
   };
 
@@ -93,7 +103,8 @@ const SolicitudNueva: React.FC<SolicitudNuevaProps> = ({ solicitud, onVolver, on
 
             <div>
               <h2 className="text-[23px] font-bold text-gray-900 mb-1">
-                Reporte #{String(datosCompletos.id).padStart(5, "0")}
+                {/* HUC-08: the case number the client quotes. */}
+                Reporte {reporte?.case_number ?? datosCompletos.caso ?? `#${String(datosCompletos.id).padStart(5, "0")}`}
               </h2>
               <div className="flex items-center gap-2 mb-4">
                 <Calendar size={16} />
@@ -108,7 +119,7 @@ const SolicitudNueva: React.FC<SolicitudNuevaProps> = ({ solicitud, onVolver, on
 
 
         <div className="rounded-md mb-3">
-          <span className={badgeEstado()}>{datosCompletos.estado}</span>
+          <span className={badgeEstado()}>{estado}</span>
         </div>
 
 
@@ -171,6 +182,35 @@ const SolicitudNueva: React.FC<SolicitudNuevaProps> = ({ solicitud, onVolver, on
               <div>
                 <span className="text-xs font-semibold text-gray-500 block mb-1">TIPO</span>
                 <span className="text-sm text-gray-900 font-semibold">{datosCompletos.tipo}</span>
+              </div>
+
+              {/* HUA-04 S1: the warehouse and the reservation it is about. */}
+              {reporte?.store?.title && (
+                <>
+                  <div className="border-t border-gray-300 my-4"></div>
+                  <div>
+                    <span className="text-xs font-semibold text-gray-500 block mb-1">BODEGA</span>
+                    <span className="text-sm text-gray-900 font-semibold">{reporte.store.title}</span>
+                  </div>
+                </>
+              )}
+
+              <div className="border-t border-gray-300 my-4"></div>
+
+              <div data-testid="reserva-vinculada">
+                <span className="text-xs font-semibold text-gray-500 block mb-1">RESERVA VINCULADA</span>
+                {reporte?.reservation ? (
+                  <>
+                    <span className="text-sm text-gray-900 font-semibold block">
+                      {formatReservationCode(reporte.reservation.id)}
+                    </span>
+                    <span className="text-xs text-gray-600 block">
+                      {reporte.reservation.start_date.slice(0, 10)} a {reporte.reservation.end_date.slice(0, 10)}
+                    </span>
+                  </>
+                ) : (
+                  <span className="text-xs text-gray-500">Sin reserva vinculada</span>
+                )}
               </div>
             </div>
           </div>
@@ -248,13 +288,42 @@ const SolicitudNueva: React.FC<SolicitudNuevaProps> = ({ solicitud, onVolver, on
       <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 mt-6">
         <h2 className="text-lg font-semibold text-gray-900 mb-4">Acciones</h2>
 
+        {/* HUA-04 S2: a closed report shows the answer the client received. */}
+        {cerrado && (
+          <div className="bg-gray-50 border border-gray-200 rounded-lg p-4 mb-4">
+            <p className="text-xs font-semibold text-gray-500 mb-1">
+              {estado === "Completada" ? "RESPUESTA ENVIADA AL CLIENTE" : "RAZÓN DEL RECHAZO ENVIADA AL CLIENTE"}
+            </p>
+            <p className="text-sm text-gray-800 whitespace-pre-line m-0">
+              {reporte?.admin_response ?? "Este reporte se cerró sin respuesta registrada."}
+            </p>
+          </div>
+        )}
+
+        {errorAccion && (
+          <p role="alert" className="text-sm text-red-600 mb-3">{errorAccion}</p>
+        )}
+
         <div className="flex flex-col sm:flex-row gap-4 mb-4">
-          <button
-            onClick={handleRevisarResponder}
-            className="text-[15px] flex-1 px-4 py-3 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors duration-200 font-medium"
-          >
-            Revisar y Resolver
-          </button>
+          {/* HUA-04 S1: start working on a pending report. */}
+          {estado === "Pendiente" && (
+            <button
+              onClick={handleMarcarEnRevision}
+              disabled={marcando}
+              className="text-[15px] flex-1 px-4 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors duration-200 font-medium disabled:opacity-60"
+            >
+              {marcando ? "Marcando..." : "Marcar en revisión"}
+            </button>
+          )}
+
+          {!cerrado && (
+            <button
+              onClick={handleRevisarResponder}
+              className="text-[15px] flex-1 px-4 py-3 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors duration-200 font-medium"
+            >
+              Revisar y Resolver
+            </button>
+          )}
 
           <button
             onClick={onVolver}

@@ -2,6 +2,8 @@ import api from "../api/axios";
 
 export interface ReportListItem {
   id: number;
+  /** HUC-08: "REP-000012". */
+  case_number?: string;
   status: string;
   report_type: string;
   created_at: string;

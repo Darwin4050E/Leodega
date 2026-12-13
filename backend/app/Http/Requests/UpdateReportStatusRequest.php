@@ -24,7 +24,8 @@ class UpdateReportStatusRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'status' => ['required', 'in:resolved,canceled'],
+            // HUA-04 S1: in_review needs no text; resolving and rejecting do.
+            'status' => ['required', 'in:in_review,resolved,canceled'],
             'response' => ['required_if:status,resolved', 'nullable', 'string', 'max:2000'],
             'cancelation_reason' => ['required_if:status,canceled', 'nullable', 'string', 'max:1000'],
         ];
@@ -34,7 +35,7 @@ class UpdateReportStatusRequest extends FormRequest
     {
         return [
             'status.required' => 'Indica si el reporte se resuelve o se rechaza.',
-            'status.in' => 'Indica si el reporte se resuelve o se rechaza.',
+            'status.in' => 'Indica si el reporte pasa a revisión, se resuelve o se rechaza.',
             'response.required_if' => self::RESPONSE_REQUIRED_MESSAGE,
             'response.max' => 'El comentario no puede superar los 2000 caracteres.',
             'cancelation_reason.required_if' => self::REASON_REQUIRED_MESSAGE,
