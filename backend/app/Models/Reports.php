@@ -50,6 +50,12 @@ class Reports extends Model
         return self::caseNumberFor((int) $this->id);
     }
 
+    /** HUA-04: pending or in review; resolved and canceled are closed. */
+    public function isOpen(): bool
+    {
+        return in_array($this->status, ['pending', 'in_review'], true);
+    }
+
     /** HUC-08 S2: the admin answered and the client has not read it yet. */
     public function hasUnreadResponse(): bool
     {

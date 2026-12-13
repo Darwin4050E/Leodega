@@ -20,10 +20,10 @@ use App\Models\User;
 class DashboardService
 {
     /**
-     * `reservations_this_month` and `open_reports` intentionally read
-     * `created_at`/`status = 'pending'` — never the legacy nullable
-     * `creation_date` column, and never the removed `in_review` report
-     * status (migration `2026_08_14_000001`).
+     * `reservations_this_month` intentionally reads `created_at`, never the
+     * legacy nullable `creation_date` column. HUA-04: `open_reports` counts
+     * every report still open, pending or in review (the status is back since
+     * migration `2026_12_14_000001`); resolving or rejecting one takes it out.
      */
     public function summary(): array
     {
@@ -34,7 +34,7 @@ class DashboardService
                 now()->startOfMonth(),
                 now()->endOfMonth(),
             ])->where('status', 'confirmed')->count(),
-            'open_reports' => Reports::where('status', 'pending')->count(),
+            'open_reports' => Reports::whereIn('status', ['pending', 'in_review'])->count(),
             'accounts' => [
                 'total' => User::where('role', '!=', 'admin')->count(),
                 'blocked' => User::where('role', '!=', 'admin')->where('state', 'blocked')->count(),

@@ -102,18 +102,20 @@ class DashboardSummaryTest extends TestCase
         $response->assertJsonPath('reservations_this_month', 1);
     }
 
-    public function test_summary_open_reports_counts_only_pending(): void
+    // HUA-04: pending and in-review reports are both still open.
+    public function test_summary_open_reports_counts_pending_and_in_review(): void
     {
         $admin = $this->makeUser('admin');
 
         Reports::factory()->create(['status' => 'pending']);
+        Reports::factory()->create(['status' => 'in_review']);
         Reports::factory()->create(['status' => 'resolved']);
         Reports::factory()->create(['status' => 'canceled']);
 
         $response = $this->actingAs($admin, 'sanctum')->getJson('/api/dashboard/summary');
 
         $response->assertStatus(200);
-        $response->assertJsonPath('open_reports', 1);
+        $response->assertJsonPath('open_reports', 2);
     }
 
     public function test_summary_accounts_excludes_admins_and_reports_blocked_subset(): void

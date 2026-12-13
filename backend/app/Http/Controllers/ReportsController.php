@@ -18,7 +18,14 @@ class ReportsController extends ApiController
 
     public function show($id)
     {
-        $report = Reports::with(['user', 'store', 'evidences'])->findOrFail($id);
+        // HUA-04 S1: the linked reservation too (its code and dates); the
+        // case number comes with every report.
+        $report = Reports::with([
+            'user',
+            'store',
+            'evidences',
+            'reservation:id,store_room_id,start_date,end_date,status',
+        ])->findOrFail($id);
 
         return response()->json(['report' => $report]);
     }
@@ -62,11 +69,21 @@ class ReportsController extends ApiController
     public function updateStatus(UpdateReportStatusRequest $request, Reports $report, ReportService $reportService)
     {
         $status = $request->validated('status');
+        $adminId = (int) $request->user()->id;
 
-        $reportService->decide($report, $status, $request->comment(), (int) $request->user()->id);
+        // HUA-04 S1: moving to review carries no text.
+        if ($status === 'in_review') {
+            $reportService->markInReview($report, $adminId);
+        } else {
+            $reportService->decide($report, $status, $request->comment(), $adminId);
+        }
 
         return response()->json([
-            'message' => $status === 'resolved' ? 'Reporte resuelto' : 'Reporte cancelado',
+            'message' => match ($status) {
+                'in_review' => 'Reporte en revisión',
+                'resolved' => 'Reporte resuelto',
+                default => 'Reporte cancelado',
+            },
             'report' => $report->load(['user', 'store', 'evidences']),
         ]);
     }

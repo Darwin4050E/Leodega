@@ -6,6 +6,7 @@ import SolicitudNueva from './SolicitudNueva';
 import SolicitudRevisarResponder from './SolicitudRevisarResponder';
 import SolicitudRechazada from './SolicitudRechazada';
 import type { Solicitud,ReporteDetalle} from './Interfaces/SolicitudesData';
+import { ESTADO_CLASSES, REPORT_ESTADOS, reportEstado } from './reportEstado';
 
 const Reportes: React.FC = () => {
     const [solicitudes, setSolicitudes] = useState<Solicitud[]>([]);
@@ -37,12 +38,8 @@ const Reportes: React.FC = () => {
                     direccion: r.store?.direction ?? 'Sin dirección',
                     fecha: new Date(r.created_at).toLocaleDateString(),
                     tipo: r.report_type,
-                    estado:
-                        r.status === 'pending'
-                            ? 'En proceso'
-                            : r.status === 'resolved'
-                            ? 'Completada'
-                            : 'Rechazada',
+                    estado: reportEstado(r.status),
+                    caso: r.case_number,
                 }));
 
                 setSolicitudes(mapped);
@@ -72,18 +69,8 @@ const Reportes: React.FC = () => {
         return coincideBusqueda && coincideFecha && coincideTipo && coincideEstado;
     });
 
-    const obtenerClaseEstado = (estado: string) => {
-        switch (estado) {
-            case 'Completada':
-                return 'bg-green-100 text-green-700';
-            case 'En proceso':
-                return 'bg-yellow-100 text-yellow-700';
-            case 'Rechazada':
-                return 'bg-red-100 text-red-700';
-            default:
-                return 'bg-gray-100 text-gray-700';
-        }
-    };
+    const obtenerClaseEstado = (estado: Solicitud['estado']) =>
+        ESTADO_CLASSES[estado] ?? 'bg-gray-100 text-gray-700';
 
     const reiniciarFiltros = () => {
         setFiltroFecha('');
@@ -178,9 +165,9 @@ const Reportes: React.FC = () => {
                 <select value={filtroEstado} onChange={(e) => setFiltroEstado(e.target.value)}
                     className="px-4 py-2 bg-white border-0 text-sm font-medium text-gray-700">
                     <option value="">Estado</option>
-                    <option value="En proceso">En proceso</option>
-                    <option value="Completada">Completada</option>
-                    <option value="Rechazada">Rechazada</option>
+                    {REPORT_ESTADOS.map((estado) => (
+                        <option key={estado} value={estado}>{estado}</option>
+                    ))}
                 </select>
 
                 <button onClick={reiniciarFiltros}
@@ -209,7 +196,7 @@ const Reportes: React.FC = () => {
                                 onClick={() => handleRowClick(s)}
                                 className="hover:bg-gray-50 cursor-pointer"
                             >
-                                <td className="px-6 py-4">{s.id.toString().padStart(5, '0')}</td>
+                                <td className="px-6 py-4">{s.caso ?? s.id.toString().padStart(5, '0')}</td>
                                 <td className="px-6 py-4">{s.nombre}</td>
                                 <td className="px-6 py-4">{s.direccion}</td>
                                 <td className="px-6 py-4">{s.fecha}</td>

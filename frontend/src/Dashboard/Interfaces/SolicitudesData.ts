@@ -40,7 +40,10 @@ export interface Solicitud {
     direccion: string;
     fecha: string;
     tipo: string;
-    estado: 'Completada' | 'En proceso' | 'Rechazada' | 'En espera';
+    // HUA-04: the ERS states (see reportEstado.ts).
+    estado: 'Pendiente' | 'En revisión' | 'Completada' | 'Rechazada';
+    /** HUC-08: "REP-000012". */
+    caso?: string;
 }
 
 export interface ReporteDetalle {
@@ -52,6 +55,18 @@ export interface ReporteDetalle {
   status: string;
   cancelation_reason?: string | null;
   created_at: string;
+  /** HUC-08: "REP-000012". */
+  case_number?: string;
+  /** HUA-04 S2: the answer the client received (resolution or rejection). */
+  admin_response?: string | null;
+  responded_at?: string | null;
+  /** HUA-04 S1: the reservation the report is about (null on older reports). */
+  reservation?: {
+    id: number;
+    start_date: string;
+    end_date: string;
+    status: string;
+  } | null;
 
   user: {
     name: string;
@@ -60,6 +75,7 @@ export interface ReporteDetalle {
 
   store: {
     direction: string;
+    title?: string;
   };
 
   evidences: {

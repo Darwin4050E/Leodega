@@ -115,12 +115,48 @@ class ReportService
     }
 
     /**
+     * HUA-04 S1: the admin starts working on a pending report. The client
+     * sees "En revisión" in "Mis reportes" and is notified. Only a pending
+     * report can move to review.
+     *
+     * @throws ReportException
+     */
+    public function markInReview(Reports $report, int $adminId): Reports
+    {
+        if ($report->status !== 'pending') {
+            throw ReportException::notPending();
+        }
+
+        $report->update(['status' => 'in_review']);
+
+        NotificationService::send(
+            $adminId,
+            $report->user_id,
+            NotificationType::REPORT_ANSWERED,
+            "Tu reporte está en revisión ({$report->case_number})",
+            'Un administrador está revisando tu reporte. Te avisaremos cuando se resuelva.',
+            [
+                'report_id' => $report->id,
+                'case_number' => $report->case_number,
+                'status' => 'in_review',
+            ]
+        );
+
+        return $report;
+    }
+
+    /**
      * The admin resolves or rejects a report with a comment for the client
      * (HUA-04 S2). The comment is what the client reads in "Mis reportes", it
      * shows there as a new message, and the client is notified.
      */
     public function decide(Reports $report, string $status, string $comment, int $adminId): Reports
     {
+        // A closed report keeps the answer the client already received.
+        if (! $report->isOpen()) {
+            throw ReportException::alreadyClosed();
+        }
+
         $report->update([
             'status' => $status,
             'admin_response' => $comment,

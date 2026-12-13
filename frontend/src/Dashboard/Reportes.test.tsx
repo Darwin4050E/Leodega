@@ -46,7 +46,7 @@ describe('Reportes', () => {
     await waitFor(() => expect(screen.getByText('Juan Pérez')).toBeInTheDocument());
 
     expect(screen.getByText('María López')).toBeInTheDocument();
-    expect(screen.getByText('En proceso', { selector: 'span' })).toBeInTheDocument();
+    expect(screen.getByText('Pendiente', { selector: 'span' })).toBeInTheDocument();
     expect(screen.getByText('Completada', { selector: 'span' })).toBeInTheDocument();
     expect(screen.getByText('00001')).toBeInTheDocument();
     expect(screen.getByText('Mostrando 2 reportes')).toBeInTheDocument();
@@ -93,5 +93,17 @@ describe('Reportes', () => {
     expect(consoleError).toHaveBeenCalledWith('Error cargando reportes', expect.any(Error));
 
     consoleError.mockRestore();
+  });
+});
+
+describe('Reportes states (HUA-04)', () => {
+  it('labels a report in review and shows the case number when the API sends it', async () => {
+    mockGetReports.mockResolvedValue({
+      data: [{ ...sampleReports[0], id: 3, status: 'in_review', case_number: 'REP-000003' }],
+    });
+    render(<Reportes />);
+
+    expect(await screen.findByText('En revisión', { selector: 'span' })).toBeInTheDocument();
+    expect(screen.getByText('REP-000003')).toBeInTheDocument();
   });
 });

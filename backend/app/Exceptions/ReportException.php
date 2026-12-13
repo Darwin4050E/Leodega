@@ -38,6 +38,21 @@ class ReportException extends RuntimeException
         return new self(self::REPORT_NOT_FOUND_MESSAGE, 404);
     }
 
+    // HUA-04: a resolved or rejected report is closed.
+    public const ALREADY_CLOSED_MESSAGE = 'Este reporte ya fue cerrado y no se puede cambiar.';
+
+    public const NOT_PENDING_MESSAGE = 'Solo un reporte pendiente puede pasar a revisión.';
+
+    public static function alreadyClosed(): self
+    {
+        return new self(self::ALREADY_CLOSED_MESSAGE, 409);
+    }
+
+    public static function notPending(): self
+    {
+        return new self(self::NOT_PENDING_MESSAGE, 409);
+    }
+
     public function render(Request $request): JsonResponse
     {
         return response()->json(['message' => $this->getMessage()], $this->status);
